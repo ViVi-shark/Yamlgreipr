@@ -87,6 +87,29 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 複数文書では入力を読む時点、途中で反復をやめたときの挙動、後続文書での失敗、
 同じデコーダーでの複数の反復が互いに影響しないことを検査する。
 
+## M10 の公開 API とパッケージ構成の確認
+
+[読み込み API](api.md) の公開名 7 件、4 関数と `YAMLDecoder` の引数・既定値、
+`decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
+[公開 API のテスト](../tests/integration/test_api.py) で確認する。
+`read()` だけを持つオブジェクトの例も含め、実行時のテストと mypy の両方を通す。
+
+[パッケージのテスト](../tests/test_package.py) は配布名、対象 Python、著者、ISC ライセンス、
+依存パッケージの有無、型情報を示す `py.typed` を確認する。
+また、インストールした各モジュールの import 文を調べ、外部パッケージへの依存と
+[内部の依存関係](architecture.md#依存関係)の違反を検出する。
+共通の `_model`、`_schema`、`errors.py` から読み込み処理への参照は許可しない。
+
+```sh
+uv run --locked python -m unittest tests.integration.test_api tests.test_package
+uv run --locked mypy
+uv build
+```
+
+[CI](../.github/workflows/ci.yml) では wheel とソース配布物（sdist）をそれぞれ新しい環境に
+`--no-deps` でインストールし、`python -I` で全テストを実行する。
+これにより、開発用の依存パッケージや作業ツリーのソースに頼らずに読み込めることを確認する。
+
 ## 初期の受け入れケース
 
 表中の入力は Python の式として示す。テスト名には確認する挙動を英語で書く。
