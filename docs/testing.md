@@ -1,22 +1,12 @@
 # テスト方針
 
-M3 では [パッケージ](../tests/test_package.py)、[共通データ型](../tests/unit) と
-[テストランナー](../tests/conformance/test_runner.py) を検証する。
-M4 は [Reader の単体テスト](../tests/unit/test_reader.py) と
-[入力形式の比較テスト](../tests/conformance/test_reader.py) を追加した。
-M5 では [字句解析](../tests/unit/test_scanner.py)、[構文解析](../tests/unit/test_parser.py)、
-[イベント列と異常系の比較](../tests/conformance/test_parser.py) を追加した。
-M6 では [Composer の単体テスト](../tests/unit/test_composer.py) と
-[グラフとイベントの照合](../tests/conformance/test_composer.py) を追加した。
-M7 で [タグ解決](../tests/unit/test_resolver.py)、[キーの等価性](../tests/unit/test_keys.py)、
-[Core スキーマでの検査](../tests/conformance/test_resolution.py) を追加した。
-M8 で [Python の値の構築](../tests/unit/test_constructor.py)、
-[公開 API](../tests/integration/test_api.py)、[値の比較](../tests/conformance/test_values.py) を追加した。
-M9 の [検証報告](validation.md) には公式 HTML の照合手順、実測値、既知の制限を記載した。
+標準ライブラリの `unittest` で各処理段階と公開 API を検査する。
+YAML Test Suite の期待値との一致、仕様本文との照合、性能の測定は別々に扱う。
+[検証報告](validation.md) に公式 HTML の照合手順、実測値、既知の制限を記載した。
 
 ## 実行方法と配置
 
-標準ライブラリの `unittest` を使う。リポジトリのルートで実行する。
+リポジトリのルートで実行する。
 
 ```sh
 uv sync --locked
@@ -27,7 +17,7 @@ uv run --locked python -m unittest discover -s tests -v
 `__init__.py` を置き、全対応 Python で同じテストが検出されるようにする。
 静的検査と配布物の確認は [開発ガイド](../CONTRIBUTING.md) を参照。
 
-| 配置（予定を含む） | 主な検証対象 | 判定方法 |
+| 配置 | 主な検証対象 | 判定方法 |
 |---|---|---|
 | `tests/unit/` | Reader、Scanner、Parser、Composer、Resolver、Constructor | 次段階から独立して、位置、トークン、イベント、参照、タグ、値を比較する |
 | `tests/integration/` | [読み込み API](api.md) | 文字列・バイト列・ファイルの同値性、例外、警告、イテレータの寿命を確認する |
@@ -87,7 +77,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 複数文書では入力を読む時点、途中で反復をやめたときの挙動、後続文書での失敗、
 同じデコーダーでの複数の反復が互いに影響しないことを検査する。
 
-## M10 の公開 API とパッケージ構成の確認
+## 公開 API とパッケージ構成の確認
 
 [読み込み API](api.md) の公開名 7 件、4 関数と `YAMLDecoder` の引数・既定値、
 `decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
@@ -108,9 +98,11 @@ uv build
 
 [CI](../.github/workflows/ci.yml) では wheel とソース配布物（sdist）をそれぞれ新しい環境に
 `--no-deps` でインストールし、`python -I` で全テストを実行する。
-これにより、開発用の依存パッケージや作業ツリーのソースに頼らずに読み込めることを確認する。
+[README](../README.md) の Python コードブロックは、それぞれ独立した名前空間で実行する。
+mypy の `--python-executable` にインストール先の Python を指定し、利用者側から型情報を参照できることも確認する。
+配布物の検査と公開先の設定は[リリース手順](releasing.md)を参照。
 
-## 初期の受け入れケース
+## 代表的な受け入れケース
 
 表中の入力は Python の式として示す。テスト名には確認する挙動を英語で書く。
 
@@ -173,7 +165,7 @@ JSON のない 29 件は [別のテスト](../tests/conformance/test_values.py) 
 
 [ランナー](../tests/conformance/runner.py) の `run` に次の引数を渡す。
 
-- M5 から `parse` は [実装したパーサー](../src/yamlgreipr/_decoder/parser.py) を既定で呼び出す。
+- `parse` は [実装したパーサー](../src/yamlgreipr/_decoder/parser.py) を既定で呼び出す。
   正常系は [比較用の表記](../tests/conformance/notation.py) と `test.event` を全文比較する。
   異常系は構文・文字・復号のエラーだけを合格とし、未対応タグや変換失敗は合格にしない。
   異常系での診断位置は単体テストで別に検証する。未知の指示や新しいマイナーバージョンに対する

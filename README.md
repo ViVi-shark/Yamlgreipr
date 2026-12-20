@@ -2,8 +2,21 @@
 
 Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML パーサーです。
 Python の `json` に近い API で文字列、バイト列、ファイルから YAML を読み込めます。
-開発版です。[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への対応範囲、性能の実測値、
+読み込み専用で、書き出しには対応していません。[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への対応範囲、性能の実測値、
 既知の制限は[検証報告](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md)で確認できます。
+
+## インストール
+
+Python 3.10 以上で利用できます。初版 0.1.0 の公開前は、リポジトリのルートで
+`uv sync --locked` を実行し、以下の例を `uv run python` で試せます。
+
+PyPI での公開後は、利用するプロジェクトで次のコマンドを実行してください。
+
+```sh
+uv add yamlgreipr
+```
+
+pip を使う場合は `python -m pip install yamlgreipr` でインストールできます。
 
 ## 使い方
 
@@ -25,9 +38,47 @@ assert list(docs) == ["first", "second"]
 同じ設定で繰り返し読み込む場合は [`YAMLDecoder`](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/api.md) を使えます。
 重複キーや Python の辞書で衝突するキーは [`YAMLDecodeError`](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/error-handling.md) になります。
 
+### ファイルから読み込む
+
+`load` と `load_all` はテキストとバイナリの両方を受け付けます。
+以下はファイルの代わりにメモリ上のバイト列を使う例です。
+
+```python
+from io import BytesIO
+
+import yamlgreipr
+
+with BytesIO(b"port: 8080") as stream:
+    assert yamlgreipr.load(stream) == {"port": 8080}
+
+with BytesIO(b"--- true\n--- 012") as stream:
+    assert list(yamlgreipr.load_all(stream, schema="failsafe")) == ["true", "012"]
+```
+
+### 入力エラーを扱う
+
+```python
+import yamlgreipr
+
+try:
+    yamlgreipr.loads("port: 80\nport: 443\n")
+except yamlgreipr.YAMLDecodeError as error:
+    assert error.code == "duplicate_key"
+    assert (error.lineno, error.colno) == (2, 1)
+else:
+    raise AssertionError("Expected a duplicate key error")
+```
+
+### 利用上の注意
+
+- Core スキーマで `yes` や `on` は文字列、`012` は十進数の `12` です。
+- 未対応のタグや Python の辞書で表現できないキーは拒否します。`<<` のマージ処理は行いません。
+- 入力全体をメモリに保持します。入力サイズは必要に応じて呼び出し側で制限してください。
+  `max_depth` の既定値は 256 です。エイリアスによる循環参照もあり得ます。
+
 ## 開発版を確認する
 
-Python 3.10 以上を対象としています。[uv](https://docs.astral.sh/uv/) を
+[uv](https://docs.astral.sh/uv/) を
 インストールし、リポジトリのルートで次のコマンドを実行してください。
 
 ```sh
@@ -51,9 +102,10 @@ uv run --locked python -m tests.conformance --strict
 このため両方の集計で同じ 2 件を[既知の差異](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md#ブロックスカラーの末尾改行)として表示します。
 失敗または未実装のケースがあれば終了コードは 1 です。詳しくは[テスト方針](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/testing.md)を参照してください。
 
-## 設計資料
+## 関連資料
 
-設計資料には実装予定の機能も含みます。現在の進捗は仕様対応表で確認できます。
+[変更履歴](https://github.com/ViVi-shark/Yamlgreipr/blob/main/CHANGELOG.md)と
+[リリース手順](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/releasing.md)を公開しています。
 
 | 資料 | 内容 |
 |---|---|

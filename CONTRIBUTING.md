@@ -43,9 +43,10 @@ uv run --locked --python 3.10 python -m unittest discover -s tests -v
 
 ## 配布物を確認する
 
-`uv build` を実行すると、`dist/` にソース配布物（sdist）と wheel が生成されます。
+`uv build --no-sources` を実行すると、`dist/` にソース配布物（sdist）と wheel が生成されます。
 CI ではそれぞれを新しい仮想環境にインストールし、開発環境のソースに頼らずに
-テストが通ることを確認します。
+テストが通ることを確認します。README の Python 使用例は各コードブロックを独立して実行します。
+配布前の検査、タグとバージョンの照合、公開先の設定は[リリース手順](docs/releasing.md)を参照してください。
 
 ## 変更を提出する
 

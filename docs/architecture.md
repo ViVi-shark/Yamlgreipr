@@ -1,9 +1,9 @@
 # パーサーの構成
 
 以下のパスは `src/yamlgreipr/` を起点とする。
-M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
-を分離した。M4 で Reader、M5 で Scanner と Parser、M6 で Composer を追加した。
-M7 では Resolver とマッピングのキー検査を Composer に接続し、M8 で Python の値への変換と公開 API を実装した。
+[読み込み処理](../src/yamlgreipr/_decoder) は、[共通のデータ型](../src/yamlgreipr/_model) と
+[スキーマ](../src/yamlgreipr/_schema) を使って YAML を Python の値へ変換する。
+利用者向けの呼び出し方は[読み込み API](api.md)を参照。
 
 ## データの流れ
 
@@ -86,7 +86,7 @@ assert (reader.mark.lineno, reader.mark.colno) == (2, 1)
 
 ## イベント列の取得
 
-M5 の入口は内部関数 [`parse`](../src/yamlgreipr/_decoder/parser.py) である。
+構文解析の入口は内部関数 [`parse`](../src/yamlgreipr/_decoder/parser.py) である。
 `str`、`bytes`、`bytearray` を受け付ける。ファイルを読む場合は
 `Parser(Scanner(Reader.from_stream(stream)))` を反復する。現在は開発用のインタフェースであり、
 パッケージ直下には公開しない。
@@ -202,10 +202,3 @@ Python の再帰上限は変更しない。
   `errors.py` は標準ライブラリだけに依存する。
 - 将来の `_encoder/` と `_decoder/` はそれぞれ共通層を直接参照する。互いのモジュールと、
   両者を再公開するパッケージ直下の名前はインポートしない。初版では書き出し用の枠を作らない。
-
-## 実装の順序
-
-M3 で [データ構造](data-model.md) と [テスト基盤](testing.md)、M4 で Reader、
-M5 で Scanner と Parser を実装した。M6 ではタグ解決を切り分け、Composer の参照処理を検証した。
-M7 で Resolver とキー検査を接続した。M8 で Constructor と公開 API をつないだ。
-各段階の進捗は [仕様対応表](conformance.md) に記録する。

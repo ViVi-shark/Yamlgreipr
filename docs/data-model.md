@@ -1,14 +1,15 @@
 # 内部データモデル
 
 [仕様 §3.2](https://yaml.org/spec/1.2.2/#32-information-models) に従い、
-表記に関する情報と値の同一性を分ける。M3 では [位置](../src/yamlgreipr/_decoder/positions.py)、
-[トークン](../src/yamlgreipr/_decoder/tokens.py)、[イベント](../src/yamlgreipr/_decoder/events.py)、
-[タグ](../src/yamlgreipr/_model/tags.py)、[ノード](../src/yamlgreipr/_model/nodes.py) を実装した。
-M5 の [Parser](../src/yamlgreipr/_decoder/parser.py) が生成するイベントはタグハンドルを展開済み。
-M6 の [Composer](../src/yamlgreipr/_decoder/composer.py) が文書ごとにエイリアスを接続する。
-M7 で [タグ解決](../src/yamlgreipr/_decoder/resolver.py) と
-[キー検査](../src/yamlgreipr/_decoder/keys.py) を実装した。M8 で
-[Python の値への変換](../src/yamlgreipr/_decoder/constructor.py) を追加した。
+表記に関する情報と値の同一性を分ける。原文の[位置](../src/yamlgreipr/_decoder/positions.py)、
+[トークン](../src/yamlgreipr/_decoder/tokens.py)、[イベント](../src/yamlgreipr/_decoder/events.py) は
+読み込み時に使う。[タグ](../src/yamlgreipr/_model/tags.py) と [ノード](../src/yamlgreipr/_model/nodes.py) は
+表記から独立したデータを表す。
+
+[Parser](../src/yamlgreipr/_decoder/parser.py) がタグハンドルを展開し、
+[Composer](../src/yamlgreipr/_decoder/composer.py) が文書ごとにエイリアスを接続する。
+[タグ解決](../src/yamlgreipr/_decoder/resolver.py) と[キー検査](../src/yamlgreipr/_decoder/keys.py)を経て、
+[Constructor](../src/yamlgreipr/_decoder/constructor.py) が Python の値へ変換する。
 
 ## 読み込み中の表現
 
@@ -104,7 +105,7 @@ Yamlgreipr ではスカラーを文字列とし、コレクションには種類
    ゼロの符号は比較では区別せず、NaN は同一の正規形とする。
    シーケンスは順序込み、マッピングは対の集合で比較する。
    キーの内部に循環がある場合は等価性を決めず、初版の表現上の制限として報告する。
-2. **Python での表現可否**を M8 の Constructor が検査する。ハッシュ不能なキーや、既に変換した別の
+2. **Python での表現可否**を Constructor が検査する。ハッシュ不能なキーや、既に変換した別の
    キーと `dict` 上で等しくなるキーは拒否する。文字列化、タプル化、後勝ちの上書きは行わない。
 
 キー検査では、[正規化したスカラー](../src/yamlgreipr/_schema/canonical.py) から始めて、
