@@ -110,6 +110,33 @@ assert [e.value for e in events if isinstance(e, Scalar)] == ["items", "true", "
 | [ディレクティブ](../src/yamlgreipr/_decoder/directives.py) | バージョンの確認、文書ごとのタグハンドル管理、明示タグの展開 |
 | [Parser](../src/yamlgreipr/_decoder/parser.py) | 文書の境界、入れ子、キーと値の対応、空ノード、イベントの生成 |
 
+## 構文範囲の記録
+
+内部関数 `parse` に入力ごとの [Recorder](../src/yamlgreipr/_decoder/captures.py) を渡すと、
+イベントを反復しながら原文の構文範囲も取得できる。通常の読み込みでは記録しない。
+
+```python
+from yamlgreipr._decoder.captures import Detail, Recorder
+from yamlgreipr._decoder.parser import parse
+
+source = '名前: "猫🐈\\n" # メモ\r\n'
+recorder = Recorder()
+events = list(parse(source, recorder=recorder))
+escapes = [c for c in recorder.captures if c.kind is Detail.ESCAPE]
+assert source[escapes[0].start : escapes[0].end] == "\\n"
+```
+
+Scanner は記号、プロパティ、コメント、ディレクティブの範囲を記録する。
+スカラーの処理では原文の引用符、エスケープ、ブロックヘッダー、各行の本文を区別する。
+Parser はブロック形式とフロー形式の両方でマッピングのキーを記録する。
+キー全体の範囲は複数行にまたがることがあり、末尾の区切り用の空白やコメントを含まない。
+
+位置は改行の正規化前の Unicode コードポイント単位の半開区間である。
+空の範囲や先読みだけの候補は記録しない。範囲は構文を認識した順に格納し、
+引用内のエスケープや複合キーなどの重なりを保つ。内部の `Capture` は構文の種類と位置だけを持つ。
+表示用の [HighlightSpan](../src/yamlgreipr/_highlight.py) は開始位置、終了位置、
+外側から内側に並ぶタグ列を持つ不変の型で、現時点ではパッケージ直下に公開しない。
+
 ## 文書ごとのグラフ構築
 
 内部関数 [`compose`](../src/yamlgreipr/_decoder/composer.py) は `parse` と同じ入力形式と
