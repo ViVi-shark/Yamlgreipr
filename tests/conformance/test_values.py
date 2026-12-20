@@ -6,7 +6,7 @@ from collections import Counter
 
 from yamlgreipr import YAMLDecodeError, loads_all
 
-from .expectations import DUPLICATES, UNKNOWN_TAGS
+from .expectations import DUPLICATES, EOF_EXPECTATIONS, UNKNOWN_TAGS
 from .fixtures import load_cases
 from .runner import Status, check_values, same_value
 
@@ -61,9 +61,15 @@ class ValueConformanceTests(unittest.TestCase):
                 warnings.simplefilter("always", UserWarning)
                 result = check_values(case, loads_all)
                 counts[result.status] += 1
-                expected = Status.EXCLUDED if case.id in UNKNOWN_TAGS else Status.PASS
+                expected = Status.PASS
+                if case.id in UNKNOWN_TAGS:
+                    expected = Status.EXCLUDED
+                elif case.id in EOF_EXPECTATIONS:
+                    expected = Status.KNOWN_DIFFERENCE
                 self.assertEqual(result.status, expected, result.detail)
-        self.assertEqual(counts, {Status.PASS: 263, Status.EXCLUDED: 16})
+        self.assertEqual(
+            counts, {Status.PASS: 261, Status.KNOWN_DIFFERENCE: 2, Status.EXCLUDED: 16}
+        )
 
     def test_streams_without_json(self) -> None:
         for case in load_cases():

@@ -37,8 +37,8 @@ def main() -> int:
             counts = Counter(r.status for r in results if r.stage == stage)
             print(stage, *(f"{s.value}={counts[s]}" for s in Status))
         for result in results:
-            if result.status == Status.FAIL:
-                print(result.id, result.stage, result.detail)
+            if result.status in (Status.FAIL, Status.KNOWN_DIFFERENCE):
+                print(result.id, result.stage, result.status.value, result.detail)
     return exit_code(results, strict=args.strict)
 
 

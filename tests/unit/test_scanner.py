@@ -108,6 +108,22 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(scalar(style + "\n\n"), "")
             self.assertEqual(scalar(style + "+\n\n"), "\n")
 
+    def test_spaces_at_eof_do_not_supply_a_line_break(self) -> None:
+        # yaml/yaml-test-suite#118: indentation alone vs. a space in the value.
+        for style in ("|", ">"):
+            for mode in ("-", "", "+"):
+                with self.subTest(style=style, mode=mode):
+                    head = style + mode + "\n"
+                    kept = "\n" if mode == "+" else ""
+                    clipped = "" if mode == "-" else "\n"
+                    self.assertEqual(scalar(head + "   "), "")
+                    self.assertEqual(scalar(head + "   \n"), kept)
+                    self.assertEqual(scalar(head + "  x\n  "), "x" + clipped)
+                    self.assertEqual(scalar(head + "  x\n  \n"), "x" + clipped + kept)
+                    self.assertEqual(scalar(head + "  x\n   "), "x\n ")
+                    self.assertEqual(scalar(head + "  x\n   \n"), "x\n " + clipped)
+                    self.assertEqual(scalar(style + "2" + mode + "\n   ", 0), " ")
+
     def test_block_indentation_and_folding(self) -> None:
         self.assertEqual(scalar(">\n  a\n  b\n\n  c\n    d\n  e\n"), "a b\nc\n  d\ne\n")
         self.assertEqual(scalar("|2-\n   x\n", 0), " x")

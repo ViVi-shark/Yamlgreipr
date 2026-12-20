@@ -5,6 +5,7 @@ import warnings
 
 from yamlgreipr._decoder.parser import parse
 
+from .expectations import EOF_EXPECTATIONS
 from .fixtures import load_cases
 from .runner import Status, check_events
 
@@ -16,4 +17,9 @@ class ParserConformanceTests(unittest.TestCase):
                 # Version and unknown directive warnings have separate unit tests.
                 warnings.simplefilter("always", UserWarning)
                 result = check_events(case, parse)
-                self.assertEqual(result.status, Status.PASS, result.detail)
+                expected = (
+                    Status.KNOWN_DIFFERENCE
+                    if case.id in EOF_EXPECTATIONS
+                    else Status.PASS
+                )
+                self.assertEqual(result.status, expected, result.detail)

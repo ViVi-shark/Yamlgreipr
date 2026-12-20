@@ -115,6 +115,19 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("-=VAL :foo", result.detail)
         self.assertEqual(exit_code([result], strict=False), 1)
 
+    def test_known_differences_require_exact_outputs(self) -> None:
+        for case_id in ("JEF9/02", "L24T/01"):
+            with self.subTest(case=case_id):
+                case = self.cases[case_id]
+                results = run([case])
+                for result in results:
+                    self.assertEqual(result.status, Status.KNOWN_DIFFERENCE)
+                    self.assertIn("issues/118", result.detail)
+                self.assertEqual(exit_code(results, strict=True), 0)
+                wrong = run([case], parse=lambda _: [], load_all=lambda _: [])
+                self.assertEqual([r.status for r in wrong], [Status.FAIL, Status.FAIL])
+                self.assertEqual(exit_code(wrong, strict=True), 1)
+
     def test_only_expected_syntax_errors_pass(self) -> None:
         def syntax(source: str) -> Iterator[ev.Event]:
             yield ev.StreamStart(SPAN)

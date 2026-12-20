@@ -230,8 +230,8 @@ def block(r: Reader, parent: int) -> str:
             leading = max(leading, spaces)
             for _ in range(spaces):
                 r.read()
-            r.read()
-            breaks += 1
+            # Like PyYAML, count only real breaks at EOF (yaml/yaml-test-suite#118).
+            breaks += int(r.read() == "\n")
             continue
         assert indent is not None
         if spaces < indent:
@@ -246,8 +246,7 @@ def block(r: Reader, parent: int) -> str:
         previous_spaced = spaced
         while r.peek() not in ("", "\n"):
             out.append(r.read())
-        # A final spaces-only line counts as an empty line even at EOF.
-        breaks = int(bool(r.read()) or empty)
+        breaks = int(r.read() == "\n")
     if chomp == Chomping.KEEP:
         out.append("\n" * breaks)
     elif chomp == Chomping.CLIP and out and breaks:

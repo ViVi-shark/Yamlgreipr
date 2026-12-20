@@ -1,4 +1,26 @@
-"""Reviewed Core schema exceptions in the pinned test suite."""
+"""Reviewed differences and Core schema exceptions in the pinned test suite."""
+
+from typing import NamedTuple
+
+
+class BlockScalarExpectation(NamedTuple):
+    events: str
+    documents: list[object]
+
+
+# PyYAML preserves only real line breaks. Pin the complete output of both stages.
+EOF_REASON = (
+    "No implicit final newline (https://github.com/yaml/yaml-test-suite/issues/118)"
+)
+EOF_EXPECTATIONS = {
+    "JEF9/02": BlockScalarExpectation(
+        "+STR\n+DOC\n+SEQ\n=VAL |\n-SEQ\n-DOC\n-STR\n", [[""]]
+    ),
+    "L24T/01": BlockScalarExpectation(
+        "+STR\n+DOC\n+MAP\n=VAL :foo\n=VAL |x\\n \n-MAP\n-DOC\n-STR\n",
+        [{"foo": "x\n "}],
+    ),
+}
 
 # These inputs deliberately use local, application-specific or optional tags.
 UNKNOWN_TAGS = {

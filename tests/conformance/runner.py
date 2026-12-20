@@ -11,7 +11,7 @@ from yamlgreipr import YAMLDecodeError, loads_all
 from yamlgreipr._decoder.events import Event
 from yamlgreipr._decoder.parser import parse as parse_events
 
-from .expectations import UNKNOWN_TAGS
+from .expectations import EOF_EXPECTATIONS, EOF_REASON, UNKNOWN_TAGS
 from .fixtures import Case
 from .notation import render
 
@@ -21,6 +21,7 @@ Loader = Callable[[str], Iterable[object]]
 
 class Status(str, Enum):
     PASS = "pass"
+    KNOWN_DIFFERENCE = "known_difference"
     FAIL = "fail"
     PENDING = "pending"
     EXCLUDED = "excluded"
@@ -50,6 +51,9 @@ def check_events(case: Case, parse: Parser | None) -> Result:
     if case.error:
         return Result(case.id, "events", Status.FAIL, "Expected a syntax error")
     if case.events != actual:
+        reviewed = EOF_EXPECTATIONS.get(case.id)
+        if reviewed is not None and actual == reviewed.events:
+            return Result(case.id, "events", Status.KNOWN_DIFFERENCE, EOF_REASON)
         diff = unified_diff(
             case.events.splitlines(keepends=True),
             actual.splitlines(keepends=True),
@@ -108,6 +112,9 @@ def check_values(case: Case, load_all: Loader | None) -> Result:
     if case.id in UNKNOWN_TAGS:
         return Result(case.id, "values", Status.FAIL, "Expected an unsupported tag")
     if not same_value(expected, actual):
+        reviewed = EOF_EXPECTATIONS.get(case.id)
+        if reviewed is not None and same_value(reviewed.documents, actual):
+            return Result(case.id, "values", Status.KNOWN_DIFFERENCE, EOF_REASON)
         return Result(
             case.id, "values", Status.FAIL, f"Expected {expected!r}, got {actual!r}"
         )
