@@ -1,0 +1,49 @@
+[project]
+name = "yamlgreipr"
+version = "0.1.0"
+description = "純 Python で実装する YAML 1.2.2 パーサー（開発中）"
+readme = "README.md"
+authors = [{ name = "ViVi" }]
+license = "ISC"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3 :: Only",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/ViVi-shark/Yamlgreipr"
+Issues = "https://github.com/ViVi-shark/Yamlgreipr/issues"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.10,<8",
+    "mypy>=1.18,<3",
+    "ruff>=0.14,<1",
+]
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src", "tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["yamlgreipr"]
+
+[tool.coverage.report]
+show_missing = true
