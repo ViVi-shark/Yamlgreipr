@@ -1,7 +1,7 @@
 # YAML 1.2.2 仕様対応表
 
 基準は [YAML 1.2.2](https://yaml.org/spec/1.2.2/) とする。第 1・2 章は用語と例の参照に使い、
-第 3〜10 章を以下の単位で追跡する。**M3 時点では全 211 生成規則が未実装。**
+第 3〜10 章を以下の単位で追跡する。**M4 で文字と改行の処理を実装した。**
 型定義とテスト基盤の実装だけでは生成規則への対応に数えない。
 [外部テストの集計](testing.md) は各規則の実装状況と分けて管理する。
 
@@ -31,10 +31,11 @@
 
 | 節 | 規則 | 主担当 | 検証する境界・例 | 状態 |
 |---|---|---|---|---|
-| [5.1](https://yaml.org/spec/1.2.2/#51-character-set) | 1–2 | Reader | 文字集合と引用内の許容範囲、制御文字 | 未実装 |
-| [5.2](https://yaml.org/spec/1.2.2/#52-character-encodings) | 3 | Reader | UTF-8・16・32、BOM の有無、LE・BE、引用内の BOM | 未実装 |
+| [5.1](https://yaml.org/spec/1.2.2/#51-character-set) | 1–2 | Reader | 文字集合と引用内の許容範囲、制御文字 | 部分対応。[文字検査](../src/yamlgreipr/_decoder/reader.py) と [境界テスト](../tests/unit/test_reader.py) を実装。引用の判別は M5 |
+| [5.2](https://yaml.org/spec/1.2.2/#52-character-encodings) | 3 | Reader | 例 5.1・5.2、UTF-8・16・32、BOM、LE・BE | 検証済み。[判定](../src/yamlgreipr/_decoder/encoding.py)・[BOM の消費](../src/yamlgreipr/_decoder/reader.py)・[単体テスト](../tests/unit/test_reader.py)・[入力比較](../tests/conformance/test_reader.py) |
 | [5.3](https://yaml.org/spec/1.2.2/#53-indicator-characters) | 4–23 | Scanner | 指示文字と予約文字、先頭の記号と内容の区別 | 未実装 |
-| [5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters) | 24–30 | Reader | CR・LF・CRLF と NEL の位置 | 未実装 |
+| [5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters) | 24–28 | Reader | CR・LF・CRLF、NEL・LS・PS、BOM と通常文字の区別 | 検証済み。[改行認識](../src/yamlgreipr/_decoder/encoding.py)・[位置追跡](../src/yamlgreipr/_decoder/reader.py)・[単体テスト](../tests/unit/test_reader.py) |
+| [5.4](https://yaml.org/spec/1.2.2/#54-line-break-characters) | 29–30 | Reader/Scanner | 内容に含む改行と区切りの改行 | 部分対応。[正規化](../src/yamlgreipr/_decoder/encoding.py) と [テスト](../tests/unit/test_reader.py) を実装。内容への反映は M5 |
 | [5.5](https://yaml.org/spec/1.2.2/#55-white-space-characters) | 31–34 | Scanner | 空白とタブ、非空白文字の境界 | 未実装 |
 | [5.6](https://yaml.org/spec/1.2.2/#56-miscellaneous-characters) | 35–40 | Scanner | ASCII 数字、URI の % エスケープとタグの文字集合 | 未実装 |
 | [5.7](https://yaml.org/spec/1.2.2/#57-escaped-characters) | 41–62 | Scanner | 二重引用の全エスケープ、桁不足と不正なコードポイント | 未実装 |
@@ -91,7 +92,7 @@
 
 | 節 | 規則 | 主担当 | 検証する境界・例 | 状態 |
 |---|---|---|---|---|
-| [9.1.1](https://yaml.org/spec/1.2.2/#911-document-prefix) | 202 | Reader/Parser | 文書間の BOM とコメント | 未実装 |
+| [9.1.1](https://yaml.org/spec/1.2.2/#911-document-prefix) | 202 | Reader/Parser | 例 9.1、文書間の BOM とコメント | 部分対応。[接頭部の BOM](../src/yamlgreipr/_decoder/reader.py) と [テスト](../tests/unit/test_reader.py) を実装。文書境界の認識は M5 |
 | [9.1.2](https://yaml.org/spec/1.2.2/#912-document-markers) | 203–206 | Parser | 行頭の文書マーカーと接頭辞が同じ平文 | 未実装 |
 | [9.1.3](https://yaml.org/spec/1.2.2/#913-bare-documents) | 207 | Parser | 開始記号のない文書と禁止位置 | 未実装 |
 | [9.1.4](https://yaml.org/spec/1.2.2/#914-explicit-documents) | 208 | Parser | 明示的な空文書と同一行の内容 | 未実装 |

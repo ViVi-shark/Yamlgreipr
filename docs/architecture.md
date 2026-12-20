@@ -2,7 +2,7 @@
 
 Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
 M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
-を分離した。処理を行うクラスは後続のマイルストーンで追加する。
+を分離した。M4 で入力を処理する Reader を追加した。
 
 ## データの流れ
 
@@ -23,12 +23,52 @@ flowchart TD
 | モジュール | 入力 → 出力 | 責務と状態の寿命 |
 |---|---|---|
 | `__init__.py`、`_decoder/decoder.py` | [公開 API](api.md) の引数 → 値またはイテレータ | 名前の公開、設定検査、入力の取得、文書数の検査、例外の変換。解析状態は呼び出し単位 |
-| `_decoder/reader.py` | 文字列・バイト列 → 先読み可能な文字の列と原文位置 | 復号、改行の認識、位置追跡。ストリーム単位 |
+| `_decoder/encoding.py`、`_decoder/reader.py` | 文字列・バイト列・ファイル → 先読み可能な文字の列と原文位置 | 復号、改行の認識、位置追跡。ストリーム単位 |
 | `_decoder/scanner.py` | 文字と文脈 → `Token` | 空白とコメントの処理、記号の判定、スカラーの復元。先読みを現在の文脈内に限る |
 | `_decoder/parser.py` | トークン → `Event` の反復 | 生成規則の選択、入れ子、空ノード、文書境界、ディレクティブの検査 |
 | `_decoder/composer.py` | 文書イベント → 根ノードと位置情報 | アンカー登録、参照接続、解決の依頼、キーの一意性検査。文書単位 |
 | `_decoder/resolver.py` | 種類・タグ指定・内容・スキーマ → タグと比較用の正規形 | 非特定タグの解決、明示タグの種類と内容の検証 |
 | `_decoder/constructor.py` | 根ノード → Python の値 | 変換済みオブジェクトの保持、キーの表現可否と衝突の検査。文書単位 |
+
+## Reader の内部インタフェース
+
+[Reader](../src/yamlgreipr/_decoder/reader.py) はストリームごとに生成する。
+`Reader(source)` は `str`、`bytes`、`bytearray` を受け取る。
+`Reader.from_stream(stream)` は現在位置から `read()` を 1 回だけ呼ぶ。
+読み込み元を閉じたり先頭に戻したりしない。
+
+バイト列は [符号化方式の判定](../src/yamlgreipr/_decoder/encoding.py) を経て、
+ストリーム全体を一度に復号する。UTF-32LE と UTF-16LE の BOM は先頭 2 バイトが
+共通するため、4 バイトのパターンを先に調べる。選んだ方式は文書境界でも変わらない。
+Reader は原文と改行を正規化した文字列の位置をそれぞれ追跡する。
+
+| 操作 | 挙動 |
+|---|---|
+| `encoding` | バイト入力では使用したコーデック名、テキストでは `None` |
+| `mark` | 次の文字の原文位置。末尾では最後の文字の直後を指す |
+| `peek(offset=0)` | 正規化後の指定位置を 1 文字先読みする。範囲外は空文字列 |
+| `prefix(length)` | 現在位置から指定した文字数までを先読みする |
+| `read(quoted=False)` | 文字を検証して 1 文字進む。末尾では空文字列を返し、失敗時は進まない |
+| `consume_bom()` | 行頭の BOM だけを消費し、消費したかどうかを返す |
+| `eof` | 入力末尾に達すると真になる |
+
+入力先頭の BOM は初期化時に消費する。それ以降は Parser が文書接頭部を許すときだけ
+`consume_bom()` を呼ぶ。引用スカラー内の BOM は `read(quoted=True)` で内容として保持する。
+先読みは構文上の文脈を確定しないため、文字種の検査は消費時に行う。
+
+以下は原文の CRLF と UTF-8 のバイト数を区別する内部用の例である。
+
+```python
+from yamlgreipr._decoder.reader import Reader
+
+reader = Reader("あ\r\nx".encode())
+assert reader.prefix(3) == "あ\nx"
+assert reader.read() == "あ"
+assert reader.read() == "\n"
+assert reader.peek() == "x"
+assert (reader.mark.pos, reader.mark.bytepos) == (3, 5)
+assert (reader.mark.lineno, reader.mark.colno) == (2, 1)
+```
 
 ## 文脈を持つ構文解析
 

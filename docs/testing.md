@@ -2,7 +2,9 @@
 
 M3 では [パッケージ](../tests/test_package.py)、[共通データ型](../tests/unit) と
 [テストランナー](../tests/conformance/test_runner.py) を検証する。
-下記の受け入れケースは Reader 以降を実装する際の期待結果である。
+M4 は [Reader の単体テスト](../tests/unit/test_reader.py) と
+[入力形式の比較テスト](../tests/conformance/test_reader.py) を追加した。
+下記の受け入れケースのうち Scanner 以降は今後の実装に対する期待結果である。
 
 ## 実行方法と配置
 
@@ -23,6 +25,18 @@ uv run --locked python -m unittest discover -s tests -v
 | `tests/integration/` | [読み込み API](api.md) | 文字列・バイト列・ファイルの同値性、例外、警告、イテレータの寿命を確認する |
 | `tests/conformance/` | 仕様書の例と YAML Test Suite | 規則番号・例番号とケース ID を記録し、解析段階ごとに集計する |
 | `tests/fixtures/` | 入力と期待結果 | 改行、末尾空白、BOM を維持する。バイト位置の試験ではバイナリで読み込む |
+
+## Reader の検証
+
+```sh
+uv run --locked python -m unittest tests.unit.test_reader tests.conformance.test_reader
+```
+
+BOM 付き・なしの入力、短い入力、不完全な符号単位、引用内外の文字の境界、
+混在する改行、先読みと末尾、エラー位置、ファイルの所有権を検査する。
+さらに固定データの 402 件を BOM 付きの UTF-8、UTF-16LE・BE、UTF-32LE・BE に変換し、
+正規化後の内容と原文末尾の文字位置・バイト位置を照合する。
+この 2,010 通りの検査は入力処理に限定し、構文の正否は判定しない。
 
 ## 初期の受け入れケース
 
@@ -58,7 +72,7 @@ uv run --locked python -m tests.conformance --strict
 
 通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
 失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
-1 件でもあれば 1 を返す。したがって M3 の時点では厳格モードの終了コードは 1 になる。
+1 件でもあれば 1 を返す。したがって M4 の時点では厳格モードの終了コードは 1 になる。
 データが欠落・破損している場合はどちらのモードも失敗する。
 
 | 判定段階 | 合格 pass | 失敗 fail | 未実装 pending | 対象外 excluded |
@@ -73,7 +87,7 @@ uv run --locked python -m tests.conformance --strict
 ### パーサーとの接続
 
 [ランナー](../tests/conformance/runner.py) の `run` に次の引数を渡す。
-M3 の CLI は両処理とも未接続であり、テスト用の代替実装を合格数に含めない。
+M4 の CLI は両処理とも未接続であり、テスト用の代替実装を合格数に含めない。
 
 - M5 で `parse` に文字列からイベント列を返す関数を指定する。
   正常系は [比較用の表記](../tests/conformance/notation.py) と `test.event` を全文比較する。
