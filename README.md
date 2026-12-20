@@ -5,6 +5,9 @@ Python 3.10 以上で、`json` に近い API を使って文字列、バイト�
 [YAML 1.2.2 の対応範囲](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/conformance.md)と
 [利用上の制限](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md)を確認できます。
 
+**当面は後方互換性を保証しません。** バージョンを更新すると、既存のコードに修正が必要になったり、
+同じ YAML でも読み込み結果が変わったりすることがあります。
+
 ## インストールと動作確認
 
 ローカルのソースからインストールするには、リポジトリのルートで `python -m pip install .` を実行します。
