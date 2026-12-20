@@ -2,7 +2,8 @@
 
 Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML パーサーです。
 Python の `json` に近い API で文字列、バイト列、ファイルから YAML を読み込めます。
-開発版であり、[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への適合性は検証中です。
+開発版です。[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への対応範囲、性能の実測値、
+既知の制限は[検証報告](docs/validation.md)で確認できます。
 
 ## 使い方
 
@@ -60,6 +61,7 @@ uv run --locked python -m tests.conformance --strict
 | [例外と警告](docs/error-handling.md) | エラーの種類、位置、通知のタイミング |
 | [仕様対応表](docs/conformance.md) | YAML 1.2.2 の各節と生成規則ごとの進捗 |
 | [テスト方針](docs/testing.md) | 受け入れケースと仕様適合性の判定方法 |
+| [検証報告](docs/validation.md) | 仕様書の掲載例、異常系の検査、性能とメモリの測定結果 |
 
 ## ライセンス
 

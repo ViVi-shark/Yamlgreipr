@@ -4,22 +4,24 @@
 第 3〜10 章を以下の単位で追跡する。M5 で第 9 章までのイベント生成を実装し、
 M6 で文書ごとのグラフ構築と参照解決を実装した。
 M7 で第 10 章のスキーマによるタグ解決とマッピングのキー検査を追加した。
-**M8 で Python の値の構築と読み込み API を実装した。**
-固定した 402 件の構文テストはすべて合格した。仕様の全規則に対する最終的な適合判定は M9 で行う。
+M8 で Python の値の構築と読み込み API を実装した。
+**M9 で生成規則 211 件の番号と所属節を照合し、仕様の掲載例 132 件を検査した。**
+固定した 402 件の構文テストはすべて合格した。空白だけの最終行については
+§8.1.1.2 に差異を記録した。[検証報告](validation.md) に判定範囲と再現手順を示す。
 型定義とテスト基盤の実装だけでは生成規則への対応に数えない。
 [外部テストの集計](testing.md) は各規則の実装状況と分けて管理する。
 
 ## 判定方法
 
 規則番号は両端を含む。主担当は [構成図](architecture.md) のコンポーネントを示す。
-実装を始めたら対象範囲を必要に応じて分割し、状態欄に実装関数とテストへの相対リンク、
-対応する例番号や外部ケース ID を追記する。規則番号の欠番と重複を作らない。
+状態欄のリンクは実装関数と代表テストを示す。
+[対応表のテスト](../tests/conformance/test_audit.py) で規則番号の欠番・重複と外部ケース ID を検査する。
 
 - **未実装** — 検証可能な実装がない。
-- **実装済み** — 処理と代表テストを実装した。括弧内は [外部ケース](../tests/conformance/test_parser.py) の ID。規則ごとの最終照合は残っている。
+- **実装済み** — 処理と代表テストを実装した。括弧内は [外部ケース](../tests/conformance/test_parser.py) の ID。全分岐の検証までは行っていない。
 - **部分対応** — 一部の文脈が未対応、またはテスト・仕様照合が残っている。
 - **検証済み** — 対応する全規則を仕様と照合し、正常系・境界・該当する異常系が CI で成功した。
-- **差異あり** — 仕様との差、再現例、理由、追跡先を記載する。合格数には含めない。
+- **差異あり** — 仕様との差、再現例、理由、追跡先を記載する。仕様上の検証済み件数と外部ケースへの一致件数を区別する。
 
 ## 第3・4章　処理モデルと記法
 
@@ -28,9 +30,9 @@ M7 で第 10 章のスキーマによるタグ解決とマッピングのキー�
 | [3.1](https://yaml.org/spec/1.2.2/#31-processes) | 解析・合成・構築を分離。書き出しは将来の対象 | [イベント生成](../src/yamlgreipr/_decoder/parser.py) と [参照の接続](../src/yamlgreipr/_decoder/composer.py) を実装。[タグ解決](../src/yamlgreipr/_decoder/resolver.py) と [値の構築](../src/yamlgreipr/_decoder/constructor.py) を [公開 API](../src/yamlgreipr/_decoder/decoder.py) に接続 |
 | [3.2](https://yaml.org/spec/1.2.2/#32-information-models) | [グラフと等価性](data-model.md) | [同一性、キー順序、タグ](../tests/unit/test_model.py) と [参照の共有・循環・再定義](../tests/unit/test_composer.py) を確認。[正規形と複合キーの等価性](../tests/unit/test_keys.py) を検査 |
 | [3.3](https://yaml.org/spec/1.2.2/#33-loading-failure-points) | [例外設計](error-handling.md) | [位置と例外属性](../tests/unit/test_positions.py) を確認。復号、文字、構文、深さ超過、未定義の参照、タグの誤り、キーの重複・循環を検出。[文書数と変換時のエラー](../tests/integration/test_api.py) も検査 |
-| [4.1](https://yaml.org/spec/1.2.2/#41-production-syntax) | 選択・反復・先読みの意味を維持 | 選択順序と入力消費をレビューする |
-| [4.2](https://yaml.org/spec/1.2.2/#42-production-parameters) | インデント n、文脈 c、末尾改行 t | 同一入力を異なる文脈に置いて比較する |
-| [4.3](https://yaml.org/spec/1.2.2/#43-production-naming-conventions) | 複雑な処理の英語コメントに規則番号を記す | 関数の責務から規則に戻れるか確認する |
+| [4.1](https://yaml.org/spec/1.2.2/#41-production-syntax) | 選択・反復・先読みの意味を維持 | [先読みの前後で入力位置が不変](../tests/unit/test_scanner.py) であることを確認 |
+| [4.2](https://yaml.org/spec/1.2.2/#42-production-parameters) | インデント n、文脈 c、末尾改行 t | [キーと値の文脈、字下げ幅、末尾改行の組み合わせ](../tests/conformance/test_boundaries.py) を検査 |
+| [4.3](https://yaml.org/spec/1.2.2/#43-production-naming-conventions) | 複雑な処理の英語コメントに規則番号を記す | [公式 HTML との照合](../tests/conformance/audit.py) で節と規則番号の対応を確認 |
 
 ## 第5章　文字
 
@@ -76,8 +78,8 @@ M7 で第 10 章のスキーマによるタグ解決とマッピングのキー�
 | [7.3.3](https://yaml.org/spec/1.2.2/#733-plain-style) | 126–135 | Scanner/Parser | コロン直後の空白、URL、フロー内のカンマ | 実装済み。[plain](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（DBG4, L9U5, HS5T） |
 | [7.4](https://yaml.org/spec/1.2.2/#74-flow-collection-styles) | 136 | Parser | フロー内外とキー文脈の切り替え | 実装済み。[_flow](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（8UDB, 87E4） |
 | [7.4.1](https://yaml.org/spec/1.2.2/#741-flow-sequences) | 137–139 | Parser | 空の配列、末尾カンマ、要素中のキーと値 | 実装済み。[_flow](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（5KJE, 8UDB, CTN5） |
-| [7.4.2](https://yaml.org/spec/1.2.2/#742-flow-mappings) | 140–149 | Parser | 空のキー、明示キー、JSON 形式の隣接した値 | 実装済み。[_pair](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（DFF7, C2DT, 5C5M） |
-| [7.4.2](https://yaml.org/spec/1.2.2/#742-flow-mappings) | 150–155 | Scanner/Parser | フロー中の対、暗黙キー 1024 文字と 1025 文字 | 実装済み。[implicit_key](../src/yamlgreipr/_decoder/scanner.py)・[テスト](../tests/unit/test_scanner.py)（QF4Y, CT4Q, DK4H） |
+| [7.4.2](https://yaml.org/spec/1.2.2/#742-flow-mappings) | 140–149 | Parser | 空のキー、明示キー、JSON 形式の隣接した値 | 実装済み。[_pair](../src/yamlgreipr/_decoder/parser.py)・[区切りの回帰テスト](../tests/conformance/test_boundaries.py)（DFF7, C2DT, 5C5M） |
+| [7.4.2](https://yaml.org/spec/1.2.2/#742-flow-mappings) | 150–155 | Scanner/Parser | フロー中の対、暗黙キー 1024 文字と 1025 文字 | 実装済み。[implicit_key](../src/yamlgreipr/_decoder/scanner.py)・[長さの境界テスト](../tests/conformance/test_boundaries.py)（QF4Y, CT4Q, DK4H） |
 | [7.5](https://yaml.org/spec/1.2.2/#75-flow-nodes) | 156–161 | Parser | 属性付きノード、内容の省略 | 実装済み。[_inline](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（Q88A, LE5A） |
 
 ## 第8章　ブロック形式
@@ -86,7 +88,7 @@ M7 で第 10 章のスキーマによるタグ解決とマッピングのキー�
 |---|---|---|---|---|
 | [8.1.1](https://yaml.org/spec/1.2.2/#811-block-scalar-headers) | 162 | Scanner | ヘッダーの符号と数字の両順序 | 実装済み。[_header](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（P2AD, X4QW） |
 | [8.1.1.1](https://yaml.org/spec/1.2.2/#8111-block-indentation-indicator) | 163 | Scanner | 自動判定、明示幅 1・9、幅 0 の拒否 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（R4YG, 2G84/00） |
-| [8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator) | 164–169 | Scanner | strip・clip・keep、全行が空、後続コメント | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（A6F9, F8F9, K858） |
+| [8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator) | 164–169 | Scanner | strip・clip・keep、全行が空、後続コメント | 差異あり。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（A6F9, F8F9, K858）。[空白だけの最終行](validation.md)（JEF9/02, L24T/01） |
 | [8.1.2](https://yaml.org/spec/1.2.2/#812-literal-style) | 170–173 | Scanner | リテラルの改行、末尾に改行がない入力 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（M9B4, DWX9） |
 | [8.1.3](https://yaml.org/spec/1.2.2/#813-folded-style) | 174–182 | Scanner | 折り畳み、深く字下げした行、連続空行 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（G992, 7T8X） |
 | [8.2.1](https://yaml.org/spec/1.2.2/#821-block-sequences) | 183–186 | Parser | 空要素、コンパクトな入れ子 | 実装済み。[_sequence](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（JQ4R, W42U） |

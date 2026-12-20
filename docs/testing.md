@@ -12,6 +12,7 @@ M7 で [タグ解決](../tests/unit/test_resolver.py)、[キーの等価性](../
 [Core スキーマでの検査](../tests/conformance/test_resolution.py) を追加した。
 M8 で [Python の値の構築](../tests/unit/test_constructor.py)、
 [公開 API](../tests/integration/test_api.py)、[値の比較](../tests/conformance/test_values.py) を追加した。
+M9 の [検証報告](validation.md) には公式 HTML の照合手順、実測値、既知の制限を記載した。
 
 ## 実行方法と配置
 
@@ -183,5 +184,7 @@ uv run --locked python -m tests.conformance
 不具合は再現する最小入力を先に追加してから修正する。深い入れ子、広いコレクション、
 多数の同一参照、切れたエスケープ、空ノード列を試す。停止性の確認には時間制限付きの
 別プロセスを使い、循環グラフは参照をたどる回数を制限して検査する。
-M9 では仕様本文の要件、各規則の境界、既知の差異もレビューする。外部ケースの合格率だけで
-準拠を宣言しない。
+[入力を生成するテスト](../tests/integration/test_robustness.py) は固定シードと 60 秒の上限を使う。
+[境界テスト](../tests/conformance/test_boundaries.py) では暗黙キー、Unicode エスケープ、
+ブロックスカラー、JSON との相互運用などを確認する。これらは通常のテストに含める。
+公式 HTML との照合と性能測定は [検証報告](validation.md) の手順で別途実施する。
