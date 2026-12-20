@@ -12,6 +12,7 @@ from . import events as ev
 from .directives import Directives
 from .positions import Mark, Span
 from .reader import Reader
+from .scalars import SEPARATION
 from .scanner import KEY_LIMIT, Gap, Scanner
 from .syntax import CollectionStyle, Context, ScalarStyle
 from .tokens import TokenKind
@@ -261,8 +262,8 @@ class Parser:
             yield self._block(indent, compact=explicit, indentless=True)
         yield ev.MappingEnd(self._point())
 
-    def _inline(self, parent: int, context: Context) -> _Rule:
-        """Read properties on a flow node or a single-line block key."""
+    def _inline_properties(self, parent: int, context: Context) -> _Properties:
+        """Stop before the content so flow pairs can identify JSON-style keys."""
         s, r = self.scanner, self.reader
         props = _Properties(s.mark)
         flow = context is not Context.BLOCK_KEY
@@ -272,8 +273,17 @@ class Parser:
                 self._flow_gap(parent)
             else:
                 s.separate(inline=True)
+        return props
+
+    def _inline(
+        self, parent: int, context: Context, props: _Properties | None = None
+    ) -> _Rule:
+        s, r = self.scanner, self.reader
+        if props is None:
+            props = self._inline_properties(parent, context)
         if props.present and (
-            s.indicator(":", flow=flow) or r.peek() in (",", "]", "}")
+            s.indicator(":", flow=context is not Context.BLOCK_KEY)
+            or r.peek() in (",", "]", "}")
         ):
             yield self._empty(props)
             return
@@ -348,11 +358,14 @@ class Parser:
             s.symbol("?")
             self._flow_gap(parent)
         start = s.mark
+        adjacent = False
         if s.indicator(":", flow=True) or r.peek() in (",", "]", "}"):
             yield self._empty()
         else:
             context = Context.FLOW_KEY if short and not explicit else Context.FLOW_IN
-            yield self._inline(parent, context)
+            props = self._inline_properties(parent, context)
+            adjacent = r.peek() in ('"', "'", "[", "{")
+            yield self._inline(parent, context, props)
             self._flow_gap(parent)
         if r.peek() != ":":
             if short and not explicit:
@@ -366,6 +379,13 @@ class Parser:
         ):
             raise s.mark.error("Invalid implicit flow key", "syntax")
         s.symbol(":")
+        # Only JSON-style keys allow an adjacent non-empty value [147, 149].
+        if (
+            not adjacent
+            and r.peek() not in SEPARATION
+            and r.peek() not in (",", "]", "}")
+        ):
+            raise s.mark.error("Expected separation after ':'", "syntax")
         self._flow_gap(parent)
         if r.peek() in (",", "]", "}"):
             yield self._empty()
