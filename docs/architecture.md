@@ -2,7 +2,7 @@
 
 Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
 M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
-を分離した。M4 で入力を処理する Reader を追加した。
+を分離した。M4 で Reader、M5 で Scanner と Parser を追加した。
 
 ## データの流れ
 
@@ -70,14 +70,42 @@ assert (reader.mark.pos, reader.mark.bytepos) == (3, 5)
 assert (reader.mark.lineno, reader.mark.colno) == (2, 1)
 ```
 
+## イベント列の取得
+
+M5 の入口は内部関数 [`parse`](../src/yamlgreipr/_decoder/parser.py) である。
+`str`、`bytes`、`bytearray` を受け付ける。ファイルを読む場合は
+`Parser(Scanner(Reader.from_stream(stream)))` を反復する。現在は開発用のインタフェースであり、
+パッケージ直下には公開しない。
+
+```python
+from yamlgreipr._decoder.events import Scalar
+from yamlgreipr._decoder.parser import parse
+
+events = parse("items: [true, 0xB]\n")
+assert [e.value for e in events if isinstance(e, Scalar)] == ["items", "true", "0xB"]
+```
+
+スカラーの値には引用符の除去、エスケープの復元、改行処理を適用する。数値や真偽値への
+変換は行わない。`Alias` は参照名を保持し、名前が定義されているかどうかは Composer が調べる。
+`DocumentEnd` まで反復すれば次の文書の構文解析を待たずに現在の文書を受け取れる。
+
+| 実装 | 主な処理 |
+|---|---|
+| [Scanner](../src/yamlgreipr/_decoder/scanner.py) | 区切り、コメント、指示文字、ノードプロパティ、暗黙キー候補の先読み |
+| [スカラー処理](../src/yamlgreipr/_decoder/scalars.py) | 平文、単一・二重引用、リテラル、折り畳み、ブロック末尾改行 |
+| [ディレクティブ](../src/yamlgreipr/_decoder/directives.py) | バージョンの確認、文書ごとのタグハンドル管理、明示タグの展開 |
+| [Parser](../src/yamlgreipr/_decoder/parser.py) | 文書の境界、入れ子、キーと値の対応、空ノード、イベントの生成 |
+
 ## 文脈を持つ構文解析
 
-手書きの再帰下降法に沿って規則を関数に分ける。任意に深くなり得るコレクションと
-グラフの走査には明示スタックを使う。Python の再帰上限を変更しない。
+各生成規則をジェネレーターで実装し、子の規則を処理する間は親を明示スタックに保持する。
+`Parser.__iter__` は子のイテレータをスタックに積み、イベントを呼び出し元に渡す。
+コレクション開始時に深さを検査する。既定の上限は 256 で、`max_depth=None` なら解除できる。
+Python の再帰上限は変更しない。
 
 1. Parser は現在のインデント `n` と文脈 `c` を Scanner に渡して次のトークンを要求する。
-   `c` は block-in、block-out、block-key、flow-in、flow-out、flow-key のいずれか。
-   Scanner から Parser は呼び出さない。
+   ブロックの子を同じインデントで開始できるかは Parser が判断する。スカラーではフロー内か、
+   暗黙キーかを区別する。Scanner から Parser は呼び出さない。
 2. 例えば `a:b` と `a: b` は、後続文字と文脈から平文と区切りを判別する。
    暗黙キー候補の先読みは規則 [154]・[155] の範囲で行い、改行、文字数、区切りを検査する。
    候補が成立しない場合にスカラーとして読めるかを別に判定する。
@@ -88,8 +116,9 @@ assert (reader.mark.lineno, reader.mark.colno) == (2, 1)
 5. Composer は開始イベントでコレクションを確保し、子を読む前にアンカーを登録する。
    グラフが閉じたらキーを検査し、Constructor に渡す。次の文書を処理する前に文書固有の表を破棄する。
 
-先読みのキャッシュには原文位置と文脈を含める。反復ごとに入力を消費するか、保留イベントを消費するか、
-解析フレームを完了させる。空ノードや EOF で同じ状態を繰り返さない。
+暗黙キーの先読みは入力を進めず、候補 1,024 文字と区切りおよびその次の文字までに限定する。
+引用や括弧の内側のコロンを区切りと誤認しないようにする。入力位置は Reader の `Mark` を用い、
+暗黙のコレクション境界やプロパティのない空ノードには長さ 0 の範囲を使う。
 
 ## 依存関係
 

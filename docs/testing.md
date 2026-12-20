@@ -4,7 +4,9 @@ M3 では [パッケージ](../tests/test_package.py)、[共通データ型](../
 [テストランナー](../tests/conformance/test_runner.py) を検証する。
 M4 は [Reader の単体テスト](../tests/unit/test_reader.py) と
 [入力形式の比較テスト](../tests/conformance/test_reader.py) を追加した。
-下記の受け入れケースのうち Scanner 以降は今後の実装に対する期待結果である。
+M5 では [字句解析](../tests/unit/test_scanner.py)、[構文解析](../tests/unit/test_parser.py)、
+[イベント列と異常系の比較](../tests/conformance/test_parser.py) を追加した。
+下記の受け入れケースのうち Composer 以降は今後の実装に対する期待結果である。
 
 ## 実行方法と配置
 
@@ -67,17 +69,19 @@ BOM 付き・なしの入力、短い入力、不完全な符号単位、引用�
 ```sh
 uv run --locked python -m tests.conformance
 uv run --locked python -m tests.conformance --json
-uv run --locked python -m tests.conformance --strict
+uv run --locked python -m tests.conformance --stage events --strict
 ```
 
 通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
 失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
-1 件でもあれば 1 を返す。したがって M4 の時点では厳格モードの終了コードは 1 になる。
+1 件でもあれば 1 を返す。`--stage events` はイベント・構文エラー、`--stage values` は値の
+比較だけを集計する。CI では構文段階の厳格モードを実行する。M5 の時点では、全段階を
+対象にする `--strict` は値の変換が未実装のため 1 を返す。
 データが欠落・破損している場合はどちらのモードも失敗する。
 
 | 判定段階 | 合格 pass | 失敗 fail | 未実装 pending | 対象外 excluded |
 |---|---:|---:|---:|---:|
-| イベント・構文エラー | 0 | 0 | 402 | 0 |
+| イベント・構文エラー | 402 | 0 | 0 | 0 |
 | Python の値 | 0 | 0 | 279 | 123 |
 
 各行の母数は同じ 402 件。正常系は 308 件、異常系は 94 件。
@@ -87,11 +91,15 @@ uv run --locked python -m tests.conformance --strict
 ### パーサーとの接続
 
 [ランナー](../tests/conformance/runner.py) の `run` に次の引数を渡す。
-M4 の CLI は両処理とも未接続であり、テスト用の代替実装を合格数に含めない。
 
-- M5 で `parse` に文字列からイベント列を返す関数を指定する。
+- M5 から `parse` は [実装したパーサー](../src/yamlgreipr/_decoder/parser.py) を既定で呼び出す。
   正常系は [比較用の表記](../tests/conformance/notation.py) と `test.event` を全文比較する。
   異常系は構文・文字・復号のエラーだけを合格とし、未対応タグや変換失敗は合格にしない。
+  異常系での診断位置は単体テストで別に検証する。未知の指示や新しいマイナーバージョンに対する
+  `UserWarning` は仕様どおりの通知で、構文エラーには含めない。
+  ケース `6CK3` などの表記に合わせ、比較用の文字列に限ってタグのパーセント符号化を展開する。
+  実際のイベントに含まれるタグは [§5.6](https://yaml.org/spec/1.2.2/#56-miscellaneous-characters)
+  に従い、`%21` などの表記をそのまま保持する。
 - M8 で `load_all` に文字列から全ドキュメントの値を返す関数を指定する。
   選んだスキーマと JSON の表現が一致するケースを確認し、`value_ids` に ID の集合を渡す。
   未確認のものは未実装に残す。空の JSON は 0 文書、複数の JSON 値は各 1 文書として比較する。

@@ -3,7 +3,9 @@
 [公開 API](api.md) の利用者が、不正な引数、読み込み元の障害、入力データの問題を区別できるようにする。
 M3 で [公開例外](../src/yamlgreipr/errors.py) と
 [位置から例外を生成する処理](../src/yamlgreipr/_decoder/positions.py) を実装した。
-M4 の Reader は復号エラーと文字種の違反を報告する。構文以降の判定と警告は後続の実装に含める。
+M4 の Reader は復号エラーと文字種の違反を報告する。M5 の Scanner と Parser は構文違反を
+`syntax`、コレクションの深さ超過を `depth_limit` で報告する。ディレクティブに関する警告も M5 で実装した。
+参照、型、Python の値に関するエラーは今後の予定である。
 
 ## 公開例外
 

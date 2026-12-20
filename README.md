@@ -4,8 +4,8 @@ Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML �
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/) への準拠と、Python の
 `json` に近い読み込み API の提供を目指しています。
 
-**開発状況**　Milestone 4 で文字コード判定、改行処理、原文位置の追跡を行う内部の Reader を実装しました。
-YAML の読み込み機能（`load`、`loads` など）はまだ利用できません。
+**開発状況**　Milestone 5 で YAML を解析してイベント列を生成できるようになりました。
+現在は内部 API のみです。参照の解決、Python の値への変換、`load` や `loads` の提供は今後の予定です。
 
 ## 開発版を確認する
 
@@ -24,12 +24,12 @@ uv run python -c "import yamlgreipr; print(yamlgreipr.__file__)"
 
 ```sh
 uv run --locked python -m unittest discover -s tests
-uv run --locked python -m tests.conformance
+uv run --locked python -m tests.conformance --stage events --strict
 ```
 
-1 つ目は実装済みの機能を検証します。2 つ目は、リポジトリに同梱した YAML Test Suite
-402 件の判定状況を表示します。入力処理の検証は単体テスト側で行います。パーサーを接続するまでは構文テストの全件が
-`pending`（未実装）です。集計の見方は[テスト方針](docs/testing.md)を参照してください。
+1 つ目はテスト全体を実行します。2 つ目は同梱の YAML Test Suite 402 件に対して、
+正常系のイベント列と異常系のエラー検出を検証します。失敗または未実装のケースがあれば
+終了コードは 1 です。集計の見方は[テスト方針](docs/testing.md)を参照してください。
 
 ## 設計資料
 
