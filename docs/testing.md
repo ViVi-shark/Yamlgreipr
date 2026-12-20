@@ -8,7 +8,9 @@ M5 では [字句解析](../tests/unit/test_scanner.py)、[構文解析](../test
 [イベント列と異常系の比較](../tests/conformance/test_parser.py) を追加した。
 M6 では [Composer の単体テスト](../tests/unit/test_composer.py) と
 [グラフとイベントの照合](../tests/conformance/test_composer.py) を追加した。
-下記の受け入れケースのうち Resolver 以降は今後の実装に対する期待結果である。
+M7 で [タグ解決](../tests/unit/test_resolver.py)、[キーの等価性](../tests/unit/test_keys.py)、
+[Core スキーマでの検査](../tests/conformance/test_resolution.py) を追加した。
+下記の受け入れケースのうち Constructor と公開 API は今後の実装に対する期待結果である。
 
 ## 実行方法と配置
 
@@ -57,6 +59,21 @@ Parser のイベント列と照合する。ノードの種類、スカラーの�
 キーと値の順序を比較する。エイリアスでは同じノードを指すことを確認し、参照先には
 再び入らない。これらは通常のテストに含め、下記の Python の値の合格数には加えない。
 
+## スキーマとキーの検証
+
+```sh
+uv run --locked python -m unittest tests.unit.test_resolver tests.unit.test_keys tests.conformance.test_resolution
+```
+
+3 スキーマでの平文と空ノードの解決、単独の `!`、明示タグとノードの組み合わせを検査する。
+キーについては基数・指数・精度・特殊値に加え、複合キーの順序、エイリアス、循環、
+深さ 1,100 の入れ子、共有部分グラフを繰り返し参照する場合を確認する。
+
+固定データの構文上有効な 308 件には、Core で受理する 290 件、未対応タグを含む 16 件、
+キーが重複する 2 件がある。未対応タグには `unknown_tag` を期待する。
+空のキーが重複する `2JQS`、同じシーケンスを再びキーとして参照する `X38W` では
+`duplicate_key` と両方のキーの位置を検査する。この検査は構文と Python の値の集計から独立している。
+
 ## 初期の受け入れケース
 
 表中の入力は Python の式として示す。テスト名には確認する挙動を英語で書く。
@@ -71,8 +88,9 @@ Parser のイベント列と照合する。ノードの種類、スカラーの�
 | Parser | `"[a, {b: c}]"` | 配列の中にスカラーと 1 対のマッピング。各開始と終了が対応する |
 | Composer | `"&a [*a]"` | 根と第 1 要素の同一性を `assertIs` で確認 |
 | Composer | `"--- &a x\n--- *a\n"` | 2 文書目で `undefined_alias` |
-| Resolver | `"012"` を 3 スキーマで比較 | Core は整数 12、JSON は失敗、Failsafe は文字列 |
-| キー検査 | `"{0xB: a, 11: b}"` と `"{true: a, 1: b}"` | 順に `duplicate_key` と `key_collision` |
+| Resolver | `"012"` を 3 スキーマで比較 | Core は `!!int`、JSON は失敗、Failsafe は `!!str` |
+| キー検査 | `"{0xB: a, 11: b}"` と `"{true: a, 1: b}"` | 前者は `duplicate_key`、後者はタグが異なるため受理 |
+| Constructor | `"{true: a, 1: b}"` | Python の辞書で衝突するため `key_collision` |
 | Constructor | `"{[a, b]: c}"` | イベントとグラフは完成し、変換で `unsupported_key` |
 | 公開 API | `loads_all("--- ok\n--- [")` | 最初の反復は `"ok"`、次で構文エラー |
 | 公開 API | `loads("[{}]", max_depth=1)` | 内側のマッピングで `depth_limit`。上限 2 なら成功 |
@@ -92,7 +110,7 @@ uv run --locked python -m tests.conformance --stage events --strict
 通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
 失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
 1 件でもあれば 1 を返す。`--stage events` はイベント・構文エラー、`--stage values` は値の
-比較だけを集計する。CI では構文段階の厳格モードを実行する。M6 の時点では、全段階を
+比較だけを集計する。CI では構文段階の厳格モードを実行する。M7 の時点では、全段階を
 対象にする `--strict` は値の変換が未実装のため 1 を返す。
 データが欠落・破損している場合はどちらのモードも失敗する。
 

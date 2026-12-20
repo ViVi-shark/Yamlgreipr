@@ -2,7 +2,8 @@
 
 基準は [YAML 1.2.2](https://yaml.org/spec/1.2.2/) とする。第 1・2 章は用語と例の参照に使い、
 第 3〜10 章を以下の単位で追跡する。M5 で第 9 章までのイベント生成を実装し、
-**M6 で文書ごとのグラフ構築と参照解決を実装した。**
+M6 で文書ごとのグラフ構築と参照解決を実装した。
+**M7 で第 10 章のスキーマによるタグ解決とマッピングのキー検査を追加した。**
 固定した 402 件の構文テストはすべて合格した。仕様の全規則に対する最終的な適合判定は M9 で行う。
 型定義とテスト基盤の実装だけでは生成規則への対応に数えない。
 [外部テストの集計](testing.md) は各規則の実装状況と分けて管理する。
@@ -23,9 +24,9 @@
 
 | 節 | 設計への反映 | 検証方法・状態 |
 |---|---|---|
-| [3.1](https://yaml.org/spec/1.2.2/#31-processes) | 解析・合成・構築を分離。書き出しは将来の対象 | [イベント生成](../src/yamlgreipr/_decoder/parser.py) と [参照の接続](../src/yamlgreipr/_decoder/composer.py) を実装。タグ解決と値の構築は後続 |
-| [3.2](https://yaml.org/spec/1.2.2/#32-information-models) | [グラフと等価性](data-model.md) | [同一性、キー順序、タグ](../tests/unit/test_model.py) と [参照の共有・循環・再定義](../tests/unit/test_composer.py) を確認。正規形の比較は未実装 |
-| [3.3](https://yaml.org/spec/1.2.2/#33-loading-failure-points) | [例外設計](error-handling.md) | [位置と例外属性](../tests/unit/test_positions.py) を確認。復号、文字、構文、深さ超過、未定義の参照を検出 |
+| [3.1](https://yaml.org/spec/1.2.2/#31-processes) | 解析・合成・構築を分離。書き出しは将来の対象 | [イベント生成](../src/yamlgreipr/_decoder/parser.py) と [参照の接続](../src/yamlgreipr/_decoder/composer.py) を実装。[タグ解決](../src/yamlgreipr/_decoder/resolver.py) まで接続し、値の構築は M8 で行う |
+| [3.2](https://yaml.org/spec/1.2.2/#32-information-models) | [グラフと等価性](data-model.md) | [同一性、キー順序、タグ](../tests/unit/test_model.py) と [参照の共有・循環・再定義](../tests/unit/test_composer.py) を確認。[正規形と複合キーの等価性](../tests/unit/test_keys.py) を検査 |
+| [3.3](https://yaml.org/spec/1.2.2/#33-loading-failure-points) | [例外設計](error-handling.md) | [位置と例外属性](../tests/unit/test_positions.py) を確認。復号、文字、構文、深さ超過、未定義の参照、タグの誤り、キーの重複・循環を検出 |
 | [4.1](https://yaml.org/spec/1.2.2/#41-production-syntax) | 選択・反復・先読みの意味を維持 | 選択順序と入力消費をレビューする |
 | [4.2](https://yaml.org/spec/1.2.2/#42-production-parameters) | インデント n、文脈 c、末尾改行 t | 同一入力を異なる文脈に置いて比較する |
 | [4.3](https://yaml.org/spec/1.2.2/#43-production-naming-conventions) | 複雑な処理の英語コメントに規則番号を記す | 関数の責務から規則に戻れるか確認する |
@@ -110,10 +111,10 @@
 
 | 節 | 主担当 | 確認項目 | 状態 |
 |---|---|---|---|
-| [10.1](https://yaml.org/spec/1.2.2/#101-failsafe-schema) | Resolver | 基本 3 タグ、空ノードを文字列にする | 未実装 |
-| [10.2](https://yaml.org/spec/1.2.2/#102-json-schema) | Resolver | 最初に一致する規則、未一致の拒否、末尾の小数点 | 未実装 |
-| [10.3](https://yaml.org/spec/1.2.2/#103-core-schema) | Resolver | 既定スキーマ、基数、特殊な浮動小数点、未一致時の文字列 | 未実装 |
-| [10.4](https://yaml.org/spec/1.2.2/#104-other-schemas) | Resolver/Constructor | 拡張タグの構文受理と未対応タグの報告。任意のクラスを生成しない | 未実装 |
+| [10.1](https://yaml.org/spec/1.2.2/#101-failsafe-schema) | Resolver | 基本 3 タグ、空ノードを文字列にする | 実装済み。[判定規則](../src/yamlgreipr/_schema/failsafe.py)・[テスト](../tests/unit/test_resolver.py) |
+| [10.2](https://yaml.org/spec/1.2.2/#102-json-schema) | Resolver | 最初に一致する規則、未一致の拒否、末尾の小数点 | 実装済み。[判定規則](../src/yamlgreipr/_schema/json.py)・[テスト](../tests/unit/test_resolver.py) |
+| [10.3](https://yaml.org/spec/1.2.2/#103-core-schema) | Resolver | 既定スキーマ、基数、特殊な浮動小数点、未一致時の文字列 | 実装済み。[判定規則](../src/yamlgreipr/_schema/core.py)・[テスト](../tests/unit/test_resolver.py) |
+| [10.4](https://yaml.org/spec/1.2.2/#104-other-schemas) | Resolver/Constructor | 拡張タグの構文受理と未対応タグの報告。任意のクラスを生成しない | 部分対応。[未対応タグの拒否](../tests/conformance/test_resolution.py) を確認。値の構築は M8 |
 
 §10.2.2 は同節の解決表と注記を採用する。例 10.8 の表示とは異なり、未一致の平文は
 エラーにし、末尾が小数点だけの `0.` は浮動小数点として受理する。

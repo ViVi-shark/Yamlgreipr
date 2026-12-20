@@ -3,6 +3,7 @@
 Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
 M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
 を分離した。M4 で Reader、M5 で Scanner と Parser、M6 で Composer を追加した。
+M7 では Resolver とマッピングのキー検査を Composer に接続した。
 
 ## データの流れ
 
@@ -14,7 +15,7 @@ flowchart TD
     R["Reader"] -->|文字と位置| S["Scanner"]
     S -->|トークン| P["Parser"]
     P -->|イベント| C["Composer"]
-    C -->|ノードとタグ情報| T["Resolver"]
+    C -->|ノード開始イベント| T["Resolver"]
     T -->|解決済みタグ| C
     C -->|検証済みグラフ| K["Constructor"]
     K --> O["Python の値"]
@@ -27,7 +28,8 @@ flowchart TD
 | `_decoder/scanner.py` | 文字と文脈 → `Token` | 空白とコメントの処理、記号の判定、スカラーの復元。先読みを現在の文脈内に限る |
 | `_decoder/parser.py` | トークン → `Event` の反復 | 生成規則の選択、入れ子、空ノード、文書境界、ディレクティブの検査 |
 | `_decoder/composer.py` | 文書イベント → 根ノードと位置情報 | アンカー登録、参照接続、解決の依頼、キーの一意性検査。文書単位 |
-| `_decoder/resolver.py` | 種類・タグ指定・内容・スキーマ → タグと比較用の正規形 | 非特定タグの解決、明示タグの種類と内容の検証 |
+| `_decoder/resolver.py` | 種類・タグ指定・内容・スキーマ → タグ | 非特定タグの解決、明示タグの種類と内容の検証 |
+| `_decoder/keys.py` | 完成したマッピングと出現位置 → 検査結果 | タグと正規化した内容の比較、重複と循環の検出 |
 | `_decoder/constructor.py` | 根ノード → Python の値 | 変換済みオブジェクトの保持、キーの表現可否と衝突の検査。文書単位 |
 
 ## Reader の内部インタフェース
@@ -99,8 +101,9 @@ assert [e.value for e in events if isinstance(e, Scalar)] == ["items", "true", "
 ## 文書ごとのグラフ構築
 
 内部関数 [`compose`](../src/yamlgreipr/_decoder/composer.py) は `parse` と同じ入力形式と
-`max_depth` を受け付け、文書単位で `Document` を返す。既存のイベント列は
-`Composer(events)` に渡して反復できる。空のストリームでは何も返さず、
+`max_depth` に加え、キーワード引数 `schema` を受け付ける。既定は `"core"` で、
+`"json"`、`"failsafe"` も選べる。文書ごとにタグの解決とキーの検査を終えた
+`Document` を返す。空のストリームでは何も返さず、
 明示した空文書には空のスカラーを根として割り当てる。
 
 ```python
@@ -119,9 +122,29 @@ Composer は文書ごとにアンカー表、[出現位置の表](data-model.md)
 エイリアスに出会ったときは参照先のノードをそのまま親に追加する。
 文書終了時に根と位置の表、開始・終了イベントを返し、アンカー表は破棄する。
 
-`resolve` 引数に関数を渡すと、スカラーまたはコレクション開始イベントごとに一度だけ
-呼び出し、戻り値をノードのタグに使う。エイリアスでは呼び出さない。
-M6 の既定動作は明示タグを保持し、省略時に非特定タグを割り当てるところまでとする。
+## タグ解決とキー検査
+
+`compose` は [Resolver](../src/yamlgreipr/_decoder/resolver.py) をストリームごとに用意する。
+既存のイベント列から始める場合は `Composer(events, resolve=Resolver("core"))` を反復する。
+Resolver はスカラーまたはコレクション開始イベントごとに一度だけ呼び出される。
+エイリアスは参照先のタグを共有する。スカラーの文字列は解決後も保持する。
+
+```python
+from yamlgreipr._decoder.composer import compose
+from yamlgreipr._model.nodes import ScalarNode
+from yamlgreipr._model.tags import INT, STR
+
+(core,) = compose("012")
+(failsafe,) = compose("012", schema="failsafe")
+assert isinstance(core.root, ScalarNode)
+assert core.root.tag == INT and core.root.value == "012"
+assert failsafe.root.tag == STR
+```
+
+文書の終了時に [キー検査](../src/yamlgreipr/_decoder/keys.py) を実行する。
+この時点では参照先のコレクションも確定しているため、エイリアスを含むキーを比較できる。
+解決前の状態を調べる場合は `Composer(events)` を使う。この経路では未対応タグや
+重複キーの候補も保持し、参照の接続までを検証できる。
 
 ## 文脈を持つ構文解析
 
@@ -151,8 +174,9 @@ Python の再帰上限は変更しない。
 
 - トークン、イベント、`_decoder/positions.py` の位置情報は読み込み専用とする。
   共通の `_model/nodes.py` と `_model/tags.py` にトークンや入力文字列を持ち込まない。
-- `_schema/` にタグの定義と `failsafe.py`、`json.py`、`core.py` の判定規則を置く。
-  `_schema` は `_model` にのみ依存できる。`errors.py` は標準ライブラリだけに依存する。
+- [`_schema/`](../src/yamlgreipr/_schema) にスキーマごとの判定規則とスカラーの正規化処理を置く。
+  `_schema` のパッケージ内の依存先はタグとノードを定義する `_model` に限る。
+  `errors.py` は標準ライブラリだけに依存する。
 - 将来の `_encoder/` と `_decoder/` はそれぞれ共通層を直接参照する。互いのモジュールと、
   両者を再公開するパッケージ直下の名前はインポートしない。初版では書き出し用の枠を作らない。
 
@@ -160,5 +184,5 @@ Python の再帰上限は変更しない。
 
 M3 で [データ構造](data-model.md) と [テスト基盤](testing.md)、M4 で Reader、
 M5 で Scanner と Parser を実装した。M6 ではタグ解決を切り分け、Composer の参照処理を検証した。
-M7 で Resolver とキー検査を接続し、M8 で Constructor と公開 API をつなぐ。
+M7 で Resolver とキー検査を接続した。M8 で Constructor と公開 API をつなぐ。
 各段階の進捗は [仕様対応表](conformance.md) に記録する。

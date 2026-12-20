@@ -7,7 +7,8 @@ M4 の Reader は復号エラーと文字種の違反を報告する。M5 の Sc
 `syntax`、コレクションの深さ超過を `depth_limit` で報告する。ディレクティブに関する警告も M5 で実装した。
 M6 の [Composer](../src/yamlgreipr/_decoder/composer.py) は同じ文書内に先行するアンカーが
 ない場合に `undefined_alias` を報告する。後で定義される名前や前の文書だけで定義された
-名前も対象となる。型や Python の値に関するエラーは今後の予定である。
+名前も対象となる。M7 ではタグ解決とキー検査に関するエラーを追加した。
+Python の値への変換と辞書上のキー衝突の検査は M8 で行う。
 
 ## 公開例外
 
@@ -64,15 +65,20 @@ BOM は原文位置に含め、文書接頭部として消費した場合は表�
 | `unsupported_key`、`key_collision` | 循環を含むキー、ハッシュ不能なキー、または Python で衝突する後続キー |
 | `numeric_limit` | 処理系の整数変換制限超過や有限値から無限大へのオーバーフローを起こすスカラー |
 
+明示タグのエラーでは、`&a !!int abc` のようにアンカーが先に現れても `!!int` の先頭を示す。
+重複キーがエイリアスの場合は参照元の `*` の位置を示す。キーに含まれる整数や十進指数を
+正規化するときに Python の整数変換上限を超えると、そのキーの先頭で `numeric_limit` を報告する。
+
 例えば `"a: 1\r\na: 2"` は `duplicate_key` で、`pos=6`、`lineno=2`、
 `colno=1`、`related_pos=0` となる。捕捉時にはメッセージの解析を避け、属性を利用する。
 
 ```python
-import yamlgreipr
+from yamlgreipr import YAMLDecodeError
+from yamlgreipr._decoder.composer import compose
 
 try:
-    yamlgreipr.loads("a: 1\r\na: 2")
-except yamlgreipr.YAMLDecodeError as exc:
+    next(compose("a: 1\r\na: 2"))
+except YAMLDecodeError as exc:
     print(exc.code, exc.lineno, exc.colno)
 ```
 
