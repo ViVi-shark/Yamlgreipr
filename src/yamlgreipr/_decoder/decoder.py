@@ -1,18 +1,14 @@
 """Public entry points for single-document and multi-document YAML input."""
 
 from collections.abc import Callable, Iterator
-from typing import BinaryIO, TextIO, TypeAlias
 
 from .._schema import Schema
 from . import events as ev
 from .composer import Composer
 from .constructor import Constructor
 from .parser import parse, validate_depth
-from .reader import read_method
+from .reader import Readable, Source, read_method
 from .resolver import Resolver
-
-_Source: TypeAlias = str | bytes | bytearray
-_Stream: TypeAlias = TextIO | BinaryIO
 
 
 def _single_document(events: Iterator[ev.Event]) -> Iterator[ev.Event]:
@@ -38,13 +34,13 @@ class YAMLDecoder:
         self._max_depth = max_depth
         self._resolver = Resolver(schema)
 
-    def decode(self, s: _Source) -> object:
+    def decode(self, s: Source) -> object:
         """Decode exactly one document, checking the entire stream."""
         events = parse(s, max_depth=self._max_depth)
         (doc,) = Composer(_single_document(events), resolve=self._resolver)
         return Constructor(doc).construct()
 
-    def decode_all(self, s: _Source) -> Iterator[object]:
+    def decode_all(self, s: Source) -> Iterator[object]:
         """Snapshot mutable input now and defer decoding until iteration."""
         if isinstance(s, bytearray):
             s = bytes(s)
@@ -58,22 +54,20 @@ class YAMLDecoder:
             yield Constructor(doc).construct()
 
 
-def loads(
-    s: _Source, *, schema: Schema = "core", max_depth: int | None = 256
-) -> object:
+def loads(s: Source, *, schema: Schema = "core", max_depth: int | None = 256) -> object:
     """Decode exactly one YAML document from text or bytes."""
     return YAMLDecoder(schema=schema, max_depth=max_depth).decode(s)
 
 
 def loads_all(
-    s: _Source, *, schema: Schema = "core", max_depth: int | None = 256
+    s: Source, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> Iterator[object]:
     """Iterate over all YAML documents in text or bytes."""
     return YAMLDecoder(schema=schema, max_depth=max_depth).decode_all(s)
 
 
 def load(
-    fp: _Stream, *, schema: Schema = "core", max_depth: int | None = 256
+    fp: Readable, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> object:
     """Read exactly one YAML document from an open text or binary stream."""
     decoder = YAMLDecoder(schema=schema, max_depth=max_depth)
@@ -82,12 +76,12 @@ def load(
 
 
 def load_all(
-    fp: _Stream, *, schema: Schema = "core", max_depth: int | None = 256
+    fp: Readable, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> Iterator[object]:
     """Read the stream once on first iteration, leaving it open."""
     decoder = YAMLDecoder(schema=schema, max_depth=max_depth)
     return _read_all(decoder, read_method(fp))
 
 
-def _read_all(decoder: YAMLDecoder, read: Callable[[], _Source]) -> Iterator[object]:
+def _read_all(decoder: YAMLDecoder, read: Callable[[], Source]) -> Iterator[object]:
     yield from decoder.decode_all(read())

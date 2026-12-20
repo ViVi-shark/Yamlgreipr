@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import BinaryIO, TextIO
+from typing import Protocol, TypeAlias
 
 from .encoding import decode, detect_encoding, normalize_breaks
 from .positions import Mark
 
+Source: TypeAlias = str | bytes | bytearray
 
-def read_method(stream: TextIO | BinaryIO) -> Callable[[], str | bytes | bytearray]:
+
+class Readable(Protocol):
+    """The only stream operation used by the decoder."""
+
+    def read(self) -> Source: ...
+
+
+def read_method(stream: Readable) -> Callable[[], Source]:
     """Validate a file-like input without performing I/O."""
-    read: Callable[[], str | bytes | bytearray] | None = getattr(stream, "read", None)
+    read: Callable[[], Source] | None = getattr(stream, "read", None)
     if not callable(read):
         raise TypeError("Expected a readable stream")
     return read
@@ -35,7 +43,7 @@ def _allowed(char: str, quoted: bool) -> bool:
 class Reader:
     """A forward cursor with constant-time lookahead and immutable marks."""
 
-    def __init__(self, source: str | bytes | bytearray) -> None:
+    def __init__(self, source: Source) -> None:
         self._encoding: str | None
         if isinstance(source, str):
             self._encoding = None
@@ -57,7 +65,7 @@ class Reader:
         self.consume_bom()
 
     @classmethod
-    def from_stream(cls, stream: TextIO | BinaryIO) -> Reader:
+    def from_stream(cls, stream: Readable) -> Reader:
         """Read once from the current position without closing or seeking."""
         read = read_method(stream)
         return cls(read())

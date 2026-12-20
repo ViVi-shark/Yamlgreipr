@@ -47,7 +47,7 @@ class InputTests(unittest.TestCase):
                 self.calls += 1
                 return "hello"
 
-        stream: Any = Source()
+        stream = Source()
         self.assertEqual(drain(Reader.from_stream(stream)), "hello")
         self.assertEqual(stream.calls, 1)
 

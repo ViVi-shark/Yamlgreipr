@@ -1,6 +1,13 @@
 # 読み込み API
 
-以下の関数とクラスはすべて `yamlgreipr` からインポートする。
+公開 API は `yamlgreipr` 直下の次の 7 つの名前とする。`_decoder`、`_model`、`_schema` は内部実装である。
+
+| 種類 | 名前 | 用途 |
+|---|---|---|
+| 単一文書 | `load`、`loads` | ちょうど 1 文書を読み込む |
+| 複数文書 | `load_all`、`loads_all` | 0 件以上の文書を順に返す |
+| デコーダー | `YAMLDecoder` | `decode`、`decode_all` で設定を再利用する |
+| [例外](error-handling.md) | `YAMLError`、`YAMLDecodeError` | YAML 処理全般の例外と読み込み時の例外を捕捉する |
 
 ## 呼び出し方
 
@@ -30,25 +37,28 @@ with open("settings.yaml", "rb") as stream:
 
 ## シグネチャ
 
-以下は Python 3.10 で表したシグネチャ。型の別名は説明用で、公開 API には含めない。
+以下は Python 3.10 で表したシグネチャ。`Source`、`Readable`、`Schema` は説明用で、公開 API には含めない。
 
 ```python
 from collections.abc import Iterator
-from typing import BinaryIO, Literal, TextIO
+from typing import Literal, Protocol
 
 Source = str | bytes | bytearray
-Stream = TextIO | BinaryIO
 Schema = Literal["core", "json", "failsafe"]
 
 
+class Readable(Protocol):
+    def read(self) -> Source: ...
+
+
 def load(
-    fp: Stream, *, schema: Schema = "core", max_depth: int | None = 256
+    fp: Readable, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> object: ...
 def loads(
     s: Source, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> object: ...
 def load_all(
-    fp: Stream, *, schema: Schema = "core", max_depth: int | None = 256
+    fp: Readable, *, schema: Schema = "core", max_depth: int | None = 256
 ) -> Iterator[object]: ...
 def loads_all(
     s: Source, *, schema: Schema = "core", max_depth: int | None = 256
@@ -62,6 +72,10 @@ class YAMLDecoder:
     def decode(self, s: Source) -> object: ...
     def decode_all(self, s: Source) -> Iterator[object]: ...
 ```
+
+`fp` にはテキストファイルやバイナリファイルのほか、引数なしで `read()` を呼べて
+`str`、`bytes`、`bytearray` のいずれかを返すオブジェクトも渡せる。
+専用クラスの継承や `seek()`、`close()` は不要である。
 
 `YAMLDecoder` は設定を再利用する。各呼び出しに独立した解析状態を作り、同じインスタンスから作った
 イテレータを交互に進めてもアンカーや位置が混ざらないようにする。
@@ -109,7 +123,8 @@ JSON スキーマはキーにも適用する。`{"port": 80}` は成功し、`{p
   テキスト入力は復号済みとして扱い、バイト入力は Reader が符号化方式を判定する。
   UTF-8、UTF-16、UTF-32 に対応し、BOM を優先する。BOM がなければ先頭バイトの並びから
   エンディアンと符号化方式を判別し、他に該当しない場合は UTF-8 とする。同一ストリーム内で符号化方式を変更することはできない。
-- 引数と設定は呼び出し時に検査し、`bytearray` はその時点でコピーする。
+- 引数と設定は呼び出し時に検査し、直接渡された `bytearray` はその時点でコピーする。
+  `read()` の戻り値の検査と `bytearray` のコピーは、実際に読み込んだ時点で行う。
   複数文書 API は最初の `next()` で読み込みと全体の復号を行い、その後は文書ごとに解析して返す。
   ファイルは反復が終わるまで開いておく。途中で反復をやめると残りの構文は検証されない。
 - 初版は入力全体をメモリに保持する。固定の入力バイト数制限は設けない。

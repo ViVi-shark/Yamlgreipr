@@ -2,6 +2,8 @@
 
 import io
 import unittest
+from collections.abc import Iterator
+from inspect import Parameter, signature
 from typing import Any
 from unittest.mock import Mock
 
@@ -30,6 +32,32 @@ class DecoderTests(unittest.TestCase):
                 call("x", "json")
             with self.assertRaises(TypeError):
                 call("x", parse_int=int)
+
+    def test_public_signatures(self) -> None:
+        settings = [
+            Parameter("schema", Parameter.KEYWORD_ONLY, default="core"),
+            Parameter("max_depth", Parameter.KEYWORD_ONLY, default=256),
+        ]
+        fp = Parameter("fp", Parameter.POSITIONAL_OR_KEYWORD)
+        source = Parameter("s", Parameter.POSITIONAL_OR_KEYWORD)
+        decoder = yaml.YAMLDecoder()
+        for func, expected, result in (
+            (yaml.load, [fp, *settings], object),
+            (yaml.load_all, [fp, *settings], Iterator[object]),
+            (yaml.loads, [source, *settings], object),
+            (yaml.loads_all, [source, *settings], Iterator[object]),
+            (yaml.YAMLDecoder, settings, None),
+            (decoder.decode, [source], object),
+            (decoder.decode_all, [source], Iterator[object]),
+        ):
+            with self.subTest(func=func):
+                sig = signature(func)
+                actual = [
+                    p.replace(annotation=Parameter.empty)
+                    for p in sig.parameters.values()
+                ]
+                self.assertEqual(actual, expected)
+                self.assertEqual(sig.return_annotation, result)
 
     def test_memory_and_stream_inputs_agree(self) -> None:
         text = 'items: [日本語, 012, true, null, "false"]\r\n'
@@ -198,6 +226,14 @@ class StreamTests(unittest.TestCase):
         binary.seek(5)
         self.assertIs(yaml.load(binary), True)
         self.assertFalse(binary.closed)
+
+    def test_read_is_the_only_required_stream_method(self) -> None:
+        class Source:
+            def read(self) -> bytearray:
+                return bytearray(b"--- true")
+
+        self.assertIs(yaml.load(fp=Source()), True)
+        self.assertEqual(list(yaml.load_all(fp=Source())), [True])
 
     def test_duck_typed_reader_and_early_stop(self) -> None:
         stream = Mock()
