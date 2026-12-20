@@ -1,0 +1,123 @@
+"""Compare events separately from the optional, schema-sensitive value checks."""
+
+import json
+from collections.abc import Callable, Iterable, Set
+from dataclasses import dataclass
+from difflib import unified_diff
+from enum import Enum
+from math import copysign
+
+from yamlgreipr import YAMLDecodeError
+from yamlgreipr._decoder.events import Event
+
+from .fixtures import Case
+from .notation import render
+
+Parser = Callable[[str], Iterable[Event]]
+Loader = Callable[[str], Iterable[object]]
+
+
+class Status(str, Enum):
+    PASS = "pass"
+    FAIL = "fail"
+    PENDING = "pending"
+    EXCLUDED = "excluded"
+
+
+@dataclass(frozen=True)
+class Result:
+    id: str
+    stage: str
+    status: Status
+    detail: str = ""
+
+
+def check_events(case: Case, parse: Parser | None) -> Result:
+    if parse is None:
+        return Result(case.id, "events", Status.PENDING, "Parser unavailable")
+    try:
+        actual = "".join(render(event) + "\n" for event in parse(case.source))
+    except YAMLDecodeError as exc:
+        if case.error and exc.code in {
+            "syntax",
+            "invalid_character",
+            "invalid_encoding",
+        }:
+            return Result(case.id, "events", Status.PASS)
+        return Result(case.id, "events", Status.FAIL, f"{exc.code}: {exc}")
+    if case.error:
+        return Result(case.id, "events", Status.FAIL, "Expected a syntax error")
+    if case.events != actual:
+        diff = unified_diff(
+            case.events.splitlines(keepends=True),
+            actual.splitlines(keepends=True),
+            "test.event",
+            "actual",
+        )
+        return Result(case.id, "events", Status.FAIL, "".join(diff))
+    return Result(case.id, "events", Status.PASS)
+
+
+def json_documents(text: str) -> list[object]:
+    """An empty JSON fixture means zero documents, not a null document."""
+    decoder = json.JSONDecoder()
+    documents = []
+    pos = 0
+    while pos < len(text):
+        if text[pos] in " \r\n\t":
+            pos += 1
+            continue
+        value, pos = decoder.raw_decode(text, pos)
+        documents.append(value)
+    return documents
+
+
+def same_value(expected: object, actual: object) -> bool:
+    """Compare JSON-shaped data without Python's bool/int/float coercions."""
+    if type(expected) is not type(actual):
+        return False
+    if isinstance(expected, list) and isinstance(actual, list):
+        return len(expected) == len(actual) and all(
+            same_value(a, b) for a, b in zip(expected, actual, strict=True)
+        )
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return expected.keys() == actual.keys() and all(
+            same_value(v, actual[k]) for k, v in expected.items()
+        )
+    if isinstance(expected, float) and isinstance(actual, float) and expected == 0.0:
+        return actual == 0.0 and copysign(1, expected) == copysign(1, actual)
+    return expected == actual
+
+
+def check_values(case: Case, load_all: Loader | None) -> Result:
+    if case.error:
+        return Result(case.id, "values", Status.EXCLUDED, "Invalid syntax")
+    if case.expected_json is None:
+        return Result(case.id, "values", Status.EXCLUDED, "No in.json")
+    if load_all is None:
+        return Result(case.id, "values", Status.PENDING, "No approved loader for case")
+    expected = json_documents(case.expected_json)
+    try:
+        actual = list(load_all(case.source))
+    except YAMLDecodeError as exc:
+        return Result(case.id, "values", Status.FAIL, f"{exc.code}: {exc}")
+    if not same_value(expected, actual):
+        return Result(
+            case.id, "values", Status.FAIL, f"Expected {expected!r}, got {actual!r}"
+        )
+    return Result(case.id, "values", Status.PASS)
+
+
+def run(
+    cases: Iterable[Case],
+    *,
+    parse: Parser | None = None,
+    load_all: Loader | None = None,
+    value_ids: Set[str] = frozenset(),
+) -> list[Result]:
+    """Only opt into value comparisons reviewed for the selected schema."""
+    results = []
+    for case in cases:
+        results.append(check_events(case, parse))
+        results.append(check_values(case, load_all if case.id in value_ids else None))
+    return results
