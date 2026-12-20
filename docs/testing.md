@@ -6,7 +6,9 @@ M4 は [Reader の単体テスト](../tests/unit/test_reader.py) と
 [入力形式の比較テスト](../tests/conformance/test_reader.py) を追加した。
 M5 では [字句解析](../tests/unit/test_scanner.py)、[構文解析](../tests/unit/test_parser.py)、
 [イベント列と異常系の比較](../tests/conformance/test_parser.py) を追加した。
-下記の受け入れケースのうち Composer 以降は今後の実装に対する期待結果である。
+M6 では [Composer の単体テスト](../tests/unit/test_composer.py) と
+[グラフとイベントの照合](../tests/conformance/test_composer.py) を追加した。
+下記の受け入れケースのうち Resolver 以降は今後の実装に対する期待結果である。
 
 ## 実行方法と配置
 
@@ -39,6 +41,21 @@ BOM 付き・なしの入力、短い入力、不完全な符号単位、引用�
 さらに固定データの 402 件を BOM 付きの UTF-8、UTF-16LE・BE、UTF-32LE・BE に変換し、
 正規化後の内容と原文末尾の文字位置・バイト位置を照合する。
 この 2,010 通りの検査は入力処理に限定し、構文の正否は判定しない。
+
+## Composer の検証
+
+```sh
+uv run --locked python -m unittest tests.unit.test_composer tests.conformance.test_composer
+```
+
+単体テストでは同じ名前の再定義、自己参照、複数のコレクションを経由する循環、
+未定義・前方・文書間の参照を検査する。テスト用のタグ解決関数を渡し、参照のたびに
+タグを解決し直さないことも確認する。
+
+固定データの正常系 308 件（334 文書）について、合成したグラフを入力順にたどり、
+Parser のイベント列と照合する。ノードの種類、スカラーの内容、明示タグ、出現位置、
+キーと値の順序を比較する。エイリアスでは同じノードを指すことを確認し、参照先には
+再び入らない。これらは通常のテストに含め、下記の Python の値の合格数には加えない。
 
 ## 初期の受け入れケース
 
@@ -75,7 +92,7 @@ uv run --locked python -m tests.conformance --stage events --strict
 通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
 失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
 1 件でもあれば 1 を返す。`--stage events` はイベント・構文エラー、`--stage values` は値の
-比較だけを集計する。CI では構文段階の厳格モードを実行する。M5 の時点では、全段階を
+比較だけを集計する。CI では構文段階の厳格モードを実行する。M6 の時点では、全段階を
 対象にする `--strict` は値の変換が未実装のため 1 を返す。
 データが欠落・破損している場合はどちらのモードも失敗する。
 

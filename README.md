@@ -4,8 +4,10 @@ Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML �
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/) への準拠と、Python の
 `json` に近い読み込み API の提供を目指しています。
 
-**開発状況**　Milestone 5 で YAML を解析してイベント列を生成できるようになりました。
-現在は内部 API のみです。参照の解決、Python の値への変換、`load` や `loads` の提供は今後の予定です。
+**開発状況**　Milestone 6 で、YAML の文書ごとに[ノードグラフを構築](docs/architecture.md)できるようになりました。
+アンカーとエイリアスによる参照の共有や循環参照に対応しています。
+現在は内部 API のみです。スキーマによるタグ解決、キーの重複検査、Python の値への変換、
+`load` や `loads` の提供は今後の予定です。
 
 ## 開発版を確認する
 

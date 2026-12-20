@@ -2,7 +2,7 @@
 
 Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
 M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
-を分離した。M4 で Reader、M5 で Scanner と Parser を追加した。
+を分離した。M4 で Reader、M5 で Scanner と Parser、M6 で Composer を追加した。
 
 ## データの流れ
 
@@ -96,6 +96,33 @@ assert [e.value for e in events if isinstance(e, Scalar)] == ["items", "true", "
 | [ディレクティブ](../src/yamlgreipr/_decoder/directives.py) | バージョンの確認、文書ごとのタグハンドル管理、明示タグの展開 |
 | [Parser](../src/yamlgreipr/_decoder/parser.py) | 文書の境界、入れ子、キーと値の対応、空ノード、イベントの生成 |
 
+## 文書ごとのグラフ構築
+
+内部関数 [`compose`](../src/yamlgreipr/_decoder/composer.py) は `parse` と同じ入力形式と
+`max_depth` を受け付け、文書単位で `Document` を返す。既存のイベント列は
+`Composer(events)` に渡して反復できる。空のストリームでは何も返さず、
+明示した空文書には空のスカラーを根として割り当てる。
+
+```python
+from yamlgreipr._decoder.composer import compose
+from yamlgreipr._model.nodes import SequenceNode
+
+(doc,) = compose("&a [*a]")
+assert isinstance(doc.root, SequenceNode)
+assert doc.root.value[0] is doc.root
+assert doc.span_for(doc.root, 0).start.pos == 4
+```
+
+Composer は文書ごとにアンカー表、[出現位置の表](data-model.md)、構築中のコレクションを
+管理するスタックを用意する。開始時にコレクションを登録しておくと、その子からも
+親を参照できる。終了時に内容を確定し、開始から終了までの範囲を記録する。
+エイリアスに出会ったときは参照先のノードをそのまま親に追加する。
+文書終了時に根と位置の表、開始・終了イベントを返し、アンカー表は破棄する。
+
+`resolve` 引数に関数を渡すと、スカラーまたはコレクション開始イベントごとに一度だけ
+呼び出し、戻り値をノードのタグに使う。エイリアスでは呼び出さない。
+M6 の既定動作は明示タグを保持し、省略時に非特定タグを割り当てるところまでとする。
+
 ## 文脈を持つ構文解析
 
 各生成規則をジェネレーターで実装し、子の規則を処理する間は親を明示スタックに保持する。
@@ -132,6 +159,6 @@ Python の再帰上限は変更しない。
 ## 実装の順序
 
 M3 で [データ構造](data-model.md) と [テスト基盤](testing.md)、M4 で Reader、
-M5 で Scanner と Parser を構文ごとに実装する。M6 はタグ解決部分をテスト用の代替で切り分けて
-参照関係を検証し、M7 で Resolver とキー検査を接続する。M8 で Constructor と公開 API をつなぐ。
+M5 で Scanner と Parser を実装した。M6 ではタグ解決を切り分け、Composer の参照処理を検証した。
+M7 で Resolver とキー検査を接続し、M8 で Constructor と公開 API をつなぐ。
 各段階の進捗は [仕様対応表](conformance.md) に記録する。
