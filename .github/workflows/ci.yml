@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -42,11 +43,38 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
       - run: uv run --locked python -m tests.conformance --strict
-      - run: uv build
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
+      - run: uv build --no-sources
+      - name: Verify license and typing marker in both archives
+        run: |
+          version="$(uv version --short)"
+          unzip -p dist/*.whl "yamlgreipr-$version.dist-info/licenses/LICENSE" | cmp - LICENSE
+          tar -xOzf dist/*.tar.gz "yamlgreipr-$version/LICENSE" | cmp - LICENSE
+          unzip -Z1 dist/*.whl | grep -Fx 'yamlgreipr/py.typed'
+          tar -tzf dist/*.tar.gz | grep -Fx "yamlgreipr-$version/src/yamlgreipr/py.typed"
+      - name: Check distributions without uploading
+        run: |
+          uv publish --dry-run --trusted-publishing never --no-attestations dist/*.whl dist/*.tar.gz
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS
       - name: Test installed distributions
         run: |
           for artifact in dist/*.whl dist/*.tar.gz; do
             uv venv --clear .venv-dist
             uv pip install --python .venv-dist/bin/python --no-deps "$artifact"
+            uv pip check --python .venv-dist/bin/python
+            uv run --locked mypy --no-incremental --python-executable .venv-dist/bin/python tests/integration/test_api.py
             .venv-dist/bin/python -I -m unittest discover -s tests -v
           done
+      - name: Save tested distributions
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error

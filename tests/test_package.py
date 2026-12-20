@@ -1,6 +1,7 @@
 """Smoke tests for the installed distribution."""
 
 import ast
+import re
 import sys
 import unittest
 from importlib.metadata import metadata, requires
@@ -20,6 +21,15 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(info["License-Expression"], "ISC")
         self.assertEqual(info["License-File"], "LICENSE")
         self.assertEqual(info["Description-Content-Type"], "text/markdown")
+
+    def test_readme_examples(self) -> None:
+        readme = Path(__file__).resolve().parents[1] / "README.md"
+        text = readme.read_text(encoding="utf-8")
+        examples = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
+        self.assertTrue(examples, "Missing Python examples in README.md")
+        for number, example in enumerate(examples, 1):
+            with self.subTest(example=number):
+                exec(compile(example, f"README.md example {number}", "exec"), {})
 
     def test_no_runtime_dependencies(self) -> None:
         self.assertFalse(requires("yamlgreipr"))
