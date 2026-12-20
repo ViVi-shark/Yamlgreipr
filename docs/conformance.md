@@ -1,8 +1,9 @@
 # YAML 1.2.2 仕様対応表
 
 基準は [YAML 1.2.2](https://yaml.org/spec/1.2.2/) とする。第 1・2 章は用語と例の参照に使い、
-第 3〜10 章を以下の単位で追跡する。**M2 時点では全 211 生成規則が未実装。**
-対応表への掲載は準拠やテスト合格を示さない。
+第 3〜10 章を以下の単位で追跡する。**M3 時点では全 211 生成規則が未実装。**
+型定義とテスト基盤の実装だけでは生成規則への対応に数えない。
+[外部テストの集計](testing.md) は各規則の実装状況と分けて管理する。
 
 ## 判定方法
 
@@ -20,8 +21,8 @@
 | 節 | 設計への反映 | 検証方法・状態 |
 |---|---|---|
 | [3.1](https://yaml.org/spec/1.2.2/#31-processes) | 解析・合成・構築を分離。書き出しは将来の対象 | 段階別の入出力を比較。未実装 |
-| [3.2](https://yaml.org/spec/1.2.2/#32-information-models) | [グラフと等価性](data-model.md) | 共有参照、キー順序、タグと正規形。未実装 |
-| [3.3](https://yaml.org/spec/1.2.2/#33-loading-failure-points) | [例外設計](error-handling.md) | 構文、参照、タグ解決、妥当性、変換不能を区別。未実装 |
+| [3.2](https://yaml.org/spec/1.2.2/#32-information-models) | [グラフと等価性](data-model.md) | [同一性、キー順序、タグ](../tests/unit/test_model.py) を確認。正規形の比較は未実装 |
+| [3.3](https://yaml.org/spec/1.2.2/#33-loading-failure-points) | [例外設計](error-handling.md) | [位置と例外属性](../tests/unit/test_positions.py) を確認。段階ごとの検出は未実装 |
 | [4.1](https://yaml.org/spec/1.2.2/#41-production-syntax) | 選択・反復・先読みの意味を維持 | 選択順序と入力消費をレビューする |
 | [4.2](https://yaml.org/spec/1.2.2/#42-production-parameters) | インデント n、文脈 c、末尾改行 t | 同一入力を異なる文脈に置いて比較する |
 | [4.3](https://yaml.org/spec/1.2.2/#43-production-naming-conventions) | 複雑な処理の英語コメントに規則番号を記す | 関数の責務から規則に戻れるか確認する |

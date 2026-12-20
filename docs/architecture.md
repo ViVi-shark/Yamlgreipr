@@ -1,7 +1,8 @@
 # パーサーの構成
 
 Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
-実装とテストを追加する段階で必要なモジュールを作成する。
+M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
+を分離した。処理を行うクラスは後続のマイルストーンで追加する。
 
 ## データの流れ
 
@@ -52,7 +53,7 @@ flowchart TD
 
 ## 依存関係
 
-- `_decoder/tokens.py`、`events.py`、`reader.py` の位置情報は読み込み専用とする。
+- トークン、イベント、`_decoder/positions.py` の位置情報は読み込み専用とする。
   共通の `_model/nodes.py` と `_model/tags.py` にトークンや入力文字列を持ち込まない。
 - `_schema/` にタグの定義と `failsafe.py`、`json.py`、`core.py` の判定規則を置く。
   `_schema` は `_model` にのみ依存できる。`errors.py` は標準ライブラリだけに依存する。

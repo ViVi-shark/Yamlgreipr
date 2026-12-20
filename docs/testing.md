@@ -1,8 +1,8 @@
 # テスト方針
 
-M2 では期待結果と判定方法を定める。現時点で実行できるのは
-[配布パッケージのテスト](../tests/test_package.py) だけである。
-以下のテストと外部データの固定は M3 以降に順次追加する。
+M3 では [パッケージ](../tests/test_package.py)、[共通データ型](../tests/unit) と
+[テストランナー](../tests/conformance/test_runner.py) を検証する。
+下記の受け入れケースは Reader 以降を実装する際の期待結果である。
 
 ## 実行方法と配置
 
@@ -17,7 +17,7 @@ uv run --locked python -m unittest discover -s tests -v
 `__init__.py` を置き、全対応 Python で同じテストが検出されるようにする。
 静的検査と配布物の確認は [開発ガイド](../CONTRIBUTING.md) を参照。
 
-| 予定配置 | 主な検証対象 | 判定方法 |
+| 配置（予定を含む） | 主な検証対象 | 判定方法 |
 |---|---|---|
 | `tests/unit/` | Reader、Scanner、Parser、Composer、Resolver、Constructor | 次段階から独立して、位置、トークン、イベント、参照、タグ、値を比較する |
 | `tests/integration/` | [読み込み API](api.md) | 文字列・バイト列・ファイルの同値性、例外、警告、イテレータの寿命を確認する |
@@ -48,19 +48,64 @@ uv run --locked python -m unittest discover -s tests -v
 `assertEqual` だけで判定しない。警告は `assertWarns`、エラーは型・コード・位置で確認する。
 ファイルの所有権、反復の途中終了、同一デコーダーでの再試行も検査する。
 
-## 外部ケースの取り込み手順
+## YAML Test Suite の実行
 
-1. M3 で [YAML Test Suite](https://github.com/yaml/yaml-test-suite) の展開済み
-   `data` ブランチから特定のコミットを選ぶ。取得元、完全な SHA、検証用ハッシュ、
-   ライセンス、更新手順を記録し、再配布条件を確認する。実行時依存には追加しない。
-2. `in.yaml` のあるディレクトリを列挙し、サブケース番号を含む相対パスを ID とする。
-   `error` があれば構文エラーを期待する。単なる変換失敗を構文テストの成功に数えない。
-3. 正常系では Parser のイベントを比較用に整形して `test.event` と照合する。
-   `in.json` がある場合も、選択スキーマと期待する型、文書数、JSON での表現可能性を
-   確認した場合に限り、別途標準の `json` を用いた値比較を行う。出力専用ケースは区別する。
-4. 段階ごとに合格・失敗・未実装・対象外の件数と ID を残す。対象外には理由を付ける。
-   固定済みデータの欠落やケース数の意図しない減少を成功扱いしない。仕様と期待値の差は
-   [仕様対応表](conformance.md) に根拠とともに記録する。
+```sh
+uv run --locked python -m tests.conformance
+uv run --locked python -m tests.conformance --json
+uv run --locked python -m tests.conformance --strict
+```
+
+通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
+失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
+1 件でもあれば 1 を返す。したがって M3 の時点では厳格モードの終了コードは 1 になる。
+データが欠落・破損している場合はどちらのモードも失敗する。
+
+| 判定段階 | 合格 pass | 失敗 fail | 未実装 pending | 対象外 excluded |
+|---|---:|---:|---:|---:|
+| イベント・構文エラー | 0 | 0 | 402 | 0 |
+| Python の値 | 0 | 0 | 279 | 123 |
+
+各行の母数は同じ 402 件。正常系は 308 件、異常系は 94 件。
+値の対象外は異常系 94 件と JSON のない正常系 29 件である。
+異常系のうち `9MQT/01`、`DK95/01`、`DK95/06` には JSON があるが、エラー指定を優先する。
+
+### パーサーとの接続
+
+[ランナー](../tests/conformance/runner.py) の `run` に次の引数を渡す。
+M3 の CLI は両処理とも未接続であり、テスト用の代替実装を合格数に含めない。
+
+- M5 で `parse` に文字列からイベント列を返す関数を指定する。
+  正常系は [比較用の表記](../tests/conformance/notation.py) と `test.event` を全文比較する。
+  異常系は構文・文字・復号のエラーだけを合格とし、未対応タグや変換失敗は合格にしない。
+- M8 で `load_all` に文字列から全ドキュメントの値を返す関数を指定する。
+  選んだスキーマと JSON の表現が一致するケースを確認し、`value_ids` に ID の集合を渡す。
+  未確認のものは未実装に残す。空の JSON は 0 文書、複数の JSON 値は各 1 文書として比較する。
+  JSON で表せない同一性や循環は別途単体テストを行う。
+
+### 取得元と更新手順
+
+[YAML Test Suite の data ブランチの固定コミット](https://github.com/yaml/yaml-test-suite/tree/6ad3d2c62885d82fc349026c136ef560838fdf3d)
+から入力、名称、イベント、異常系フラグ、比較用 JSON を [JSON Lines 形式](../tests/fixtures/yaml-test-suite/cases.jsonl)
+で同梱する。元のディレクトリ名をサブケース番号込みで ID とし、入力中の改行と末尾空白を保つ。
+出力用データは含めない。データの著作権表示は [同梱の MIT ライセンス](../tests/fixtures/yaml-test-suite/LICENSE)
+を参照。テスト資材はライブラリの配布物には含めない。
+
+固定したアーカイブを再取得する場合だけネットワークが必要になる。
+以下はリポジトリのルートで実行する。再生成すると同梱データを上書きする。
+
+```sh
+revision=6ad3d2c62885d82fc349026c136ef560838fdf3d
+curl -fL "https://codeload.github.com/yaml/yaml-test-suite/tar.gz/$revision" -o yaml-suite.tar.gz
+uv run --locked python -m tests.conformance.import_suite yaml-suite.tar.gz
+uv run --locked python -m tests.conformance
+```
+
+アーカイブと生成物の SHA-256 は [fixtures.py](../tests/conformance/fixtures.py) に固定する。
+更新時は上流の変更とライセンスを確認してからコミットとアーカイブのハッシュを更新し、
+[取り込み処理](../tests/conformance/import_suite.py) を実行する。ID の増減、期待値の変更、
+生成物のハッシュを確認してから検証値・件数・この文書を更新する。
+仕様との不一致は [仕様対応表](conformance.md) に根拠とともに記録する。
 
 ## 回帰と堅牢性
 

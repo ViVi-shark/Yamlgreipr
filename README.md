@@ -4,7 +4,7 @@ Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML �
 [YAML 1.2.2](https://yaml.org/spec/1.2.2/) への準拠と、Python の
 `json` に近い読み込み API の提供を目指しています。
 
-**開発状況**　Milestone 2 でパーサーの設計をまとめました。
+**開発状況**　Milestone 3 で内部データ型、公開例外、仕様適合テストの基盤を実装しました。
 YAML の読み込み機能（`load`、`loads` など）はまだ利用できません。
 
 ## 開発版を確認する
@@ -20,9 +20,20 @@ uv run python -c "import yamlgreipr; print(yamlgreipr.__file__)"
 `src/yamlgreipr/__init__.py` のパスが表示されれば、開発版を読み込めています。
 テストとビルドの手順は[開発ガイド](CONTRIBUTING.md)を参照してください。
 
+## テストの実行
+
+```sh
+uv run --locked python -m unittest discover -s tests
+uv run --locked python -m tests.conformance
+```
+
+1 つ目は実装済みの機能を検証します。2 つ目は、リポジトリに同梱した YAML Test Suite
+402 件の判定状況を表示します。パーサーを接続するまでは構文テストの全件が
+`pending`（未実装）です。集計の見方は[テスト方針](docs/testing.md)を参照してください。
+
 ## 設計資料
 
-以下は実装予定の仕様です。利用できる機能と検証状況は仕様対応表で管理します。
+設計資料には実装予定の機能も含みます。現在の進捗は仕様対応表で確認できます。
 
 | 資料 | 内容 |
 |---|---|
@@ -36,3 +47,6 @@ uv run python -c "import yamlgreipr; print(yamlgreipr.__file__)"
 ## ライセンス
 
 [ISC License](LICENSE) © 2026 ViVi
+
+テスト用に同梱した YAML Test Suite のデータには
+[MIT License](tests/fixtures/yaml-test-suite/LICENSE) が適用されます。

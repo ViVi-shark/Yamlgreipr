@@ -1,7 +1,10 @@
 # 内部データモデル
 
 [仕様 §3.2](https://yaml.org/spec/1.2.2/#32-information-models) に従い、
-表記に関する情報と値の同一性を分ける。以下は M3 以降に実装する内部契約である。
+表記に関する情報と値の同一性を分ける。M3 では [位置](../src/yamlgreipr/_decoder/positions.py)、
+[トークン](../src/yamlgreipr/_decoder/tokens.py)、[イベント](../src/yamlgreipr/_decoder/events.py)、
+[タグ](../src/yamlgreipr/_model/tags.py)、[ノード](../src/yamlgreipr/_model/nodes.py) を実装した。
+構文解析、参照やタグの解決、キーの検査、Python への変換は後続の作業となる。
 
 ## 読み込み中の表現
 
@@ -32,6 +35,10 @@
 | `ScalarNode` | 復元済み文字列。数値でも元の書式をこの段階で失わない | タグに従う |
 | `SequenceNode` | 順序付きノード列 | `list` |
 | `MappingNode` | 順序付きのキー・値ノード対の列 | 検査後に `dict` |
+
+コレクションの構築中は `append()` で子ノードまたはキー・値の対を追加する。
+`finish()` で同一性を維持したまま内容を確定し、以降は `value` でタプルを取得できる。
+確定前の読み取りと確定後の追加は `ValueError` になる。
 
 マッピングの順序は入力順を再現するために保持する。等価性には使わない。
 Composer は出現箇所の範囲を、親ノードと子の通し番号（根は専用の項目）から引ける別表で管理する。
