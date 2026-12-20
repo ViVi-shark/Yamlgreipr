@@ -87,6 +87,13 @@ class Reader:
             raise ValueError("Negative prefix length")
         return self._text[self._index : self._index + length]
 
+    def has_legacy_break(self, start: Mark) -> bool:
+        """Check consumed source, excluding any escapes decoded by the scanner."""
+        return any(
+            self._raw.find(char, start.pos, self._pos) >= 0
+            for char in ("\x85", "\u2028", "\u2029")
+        )
+
     def consume_bom(self) -> bool:
         """Consume a document prefix BOM when the caller permits one (§9.1.1)."""
         if self._column != 1 or self.peek() != "\ufeff":
