@@ -6,8 +6,9 @@ M6 で文書ごとのグラフ構築と参照解決を実装した。
 M7 で第 10 章のスキーマによるタグ解決とマッピングのキー検査を追加した。
 M8 で Python の値の構築と読み込み API を実装した。
 **M9 で生成規則 211 件の番号と所属節を照合し、仕様の掲載例 132 件を検査した。**
-固定した 402 件の構文テストはすべて合格した。空白だけの最終行については
-§8.1.1.2 に差異を記録した。[検証報告](validation.md) に判定範囲と再現手順を示す。
+固定した 402 件のうち 400 件でイベント列または構文エラーが一致した。
+残る 2 件はブロックスカラーの末尾改行について YAML Test Suite と解釈が異なる。
+[検証報告](validation.md) に判定範囲と再現手順を示す。
 型定義とテスト基盤の実装だけでは生成規則への対応に数えない。
 [外部テストの集計](testing.md) は各規則の実装状況と分けて管理する。
 
@@ -88,7 +89,7 @@ M8 で Python の値の構築と読み込み API を実装した。
 |---|---|---|---|---|
 | [8.1.1](https://yaml.org/spec/1.2.2/#811-block-scalar-headers) | 162 | Scanner | ヘッダーの符号と数字の両順序 | 実装済み。[_header](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（P2AD, X4QW） |
 | [8.1.1.1](https://yaml.org/spec/1.2.2/#8111-block-indentation-indicator) | 163 | Scanner | 自動判定、明示幅 1・9、幅 0 の拒否 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（R4YG, 2G84/00） |
-| [8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator) | 164–169 | Scanner | strip・clip・keep、全行が空、後続コメント | 差異あり。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（A6F9, F8F9, K858）。[空白だけの最終行](validation.md)（JEF9/02, L24T/01） |
+| [8.1.1.2](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator) | 164–169 | Scanner | strip・clip・keep、全行が空、後続コメント | YAML Test Suite と差異あり。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（A6F9, F8F9, K858）。[末尾改行の扱い](validation.md#ブロックスカラーの末尾改行)（JEF9/02, L24T/01、[Issue #118](https://github.com/yaml/yaml-test-suite/issues/118)） |
 | [8.1.2](https://yaml.org/spec/1.2.2/#812-literal-style) | 170–173 | Scanner | リテラルの改行、末尾に改行がない入力 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（M9B4, DWX9） |
 | [8.1.3](https://yaml.org/spec/1.2.2/#813-folded-style) | 174–182 | Scanner | 折り畳み、深く字下げした行、連続空行 | 実装済み。[block](../src/yamlgreipr/_decoder/scalars.py)・[テスト](../tests/unit/test_scanner.py)（G992, 7T8X） |
 | [8.2.1](https://yaml.org/spec/1.2.2/#821-block-sequences) | 183–186 | Parser | 空要素、コンパクトな入れ子 | 実装済み。[_sequence](../src/yamlgreipr/_decoder/parser.py)・[テスト](../tests/unit/test_parser.py)（JQ4R, W42U） |
@@ -125,5 +126,5 @@ M8 で Python の値の構築と読み込み API を実装した。
 ## 適合性と利用上の制限
 
 Python の辞書キー制限、入力の保持方法、深さの上限は [API の制約](api.md) として別に記録する。
-構文として有効な 308 件中、263 件で Python の値を JSON と照合した。残る 45 件についても
+構文として有効な 308 件中、263 件で Python の値を JSON と照合した。261 件が一致し、上記と同じ 2 件に差異がある。残る 45 件についても
 [テスト方針](testing.md) に従い、値または想定したエラーを確認した。
