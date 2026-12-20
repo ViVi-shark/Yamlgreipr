@@ -24,6 +24,7 @@ class _Properties:
     start: Mark
     anchor: str | None = None
     tag: Tag | None = None
+    tag_start: Mark | None = None
 
     @property
     def present(self) -> bool:
@@ -85,6 +86,7 @@ class Parser:
             ScalarStyle.PLAIN,
             anchor=props.anchor,
             tag=props.tag,
+            tag_start=props.tag_start,
         )
 
     def _stream(self) -> _Rule:
@@ -159,6 +161,7 @@ class Parser:
             if props.tag is not None:
                 raise token.span.start.error("Duplicate tag property", "syntax")
             props.tag = self.directives.expand(token)
+            props.tag_start = token.span.start
 
     def _block(
         self, parent: int, *, compact: bool = False, indentless: bool = False
@@ -204,6 +207,7 @@ class Parser:
             CollectionStyle.BLOCK,
             anchor=props.anchor,
             tag=props.tag,
+            tag_start=props.tag_start,
         )
         while not s.boundary and s.column == indent and s.indicator("-"):
             if self.gap.tab:
@@ -221,6 +225,7 @@ class Parser:
             CollectionStyle.BLOCK,
             anchor=props.anchor,
             tag=props.tag,
+            tag_start=props.tag_start,
         )
         while not s.boundary and s.column == indent and not s.indicator("-"):
             if self.gap.tab:
@@ -290,6 +295,7 @@ class Parser:
                 token.style,
                 anchor=props.anchor,
                 tag=props.tag,
+                tag_start=props.tag_start,
             )
 
     def _flow_gap(self, parent: int) -> None:
@@ -309,6 +315,7 @@ class Parser:
             CollectionStyle.FLOW,
             anchor=props.anchor,
             tag=props.tag,
+            tag_start=props.tag_start,
         )
         self._flow_gap(parent)
         while r.peek() != closing:

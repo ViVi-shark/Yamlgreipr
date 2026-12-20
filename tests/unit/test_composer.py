@@ -4,7 +4,7 @@ import unittest
 
 from yamlgreipr import YAMLDecodeError
 from yamlgreipr._decoder import events as ev
-from yamlgreipr._decoder.composer import Composer, NodeStart, compose
+from yamlgreipr._decoder.composer import Composer, compose
 from yamlgreipr._decoder.parser import parse
 from yamlgreipr._decoder.syntax import ScalarStyle
 from yamlgreipr._model import tags
@@ -18,12 +18,12 @@ class ComposerTests(unittest.TestCase):
         (doc,) = compose("---\n...\n")
         assert isinstance(doc.root, ScalarNode)
         self.assertEqual(doc.root.value, "")
-        self.assertEqual(doc.root.tag, Tag("?"))
+        self.assertEqual(doc.root.tag, tags.NULL)
         self.assertEqual(doc.span_for().start, doc.span_for().end)
 
     def test_non_specific_tags_and_scalar_spellings(self) -> None:
         source = "- 012\n- '012'\n- \"012\"\n- |-\n  012\n- >-\n  012\n- ! 012\n"
-        (doc,) = compose(source)
+        (doc,) = Composer(parse(source))
         assert isinstance(doc.root, SequenceNode)
         self.assertEqual(doc.root.tag, Tag("?"))
         self.assertEqual([n.tag.value for n in doc.root.value], ["?"] + ["!"] * 5)
@@ -32,8 +32,11 @@ class ComposerTests(unittest.TestCase):
             self.assertEqual(item.value, "012")
 
     def test_directives_and_explicit_tags_are_document_local(self) -> None:
-        first, second = compose(
-            "%YAML 1.2\n%TAG !! tag:example.com,2026:\n--- !!str x\n...\n--- !!str x\n"
+        first, second = Composer(
+            parse(
+                "%YAML 1.2\n%TAG !! tag:example.com,2026:\n"
+                "--- !!str x\n...\n--- !!str x\n"
+            )
         )
         self.assertEqual(first.start.version, (1, 2))
         self.assertEqual(first.start.tag_handles, (("!!", "tag:example.com,2026:"),))
@@ -45,9 +48,9 @@ class ComposerTests(unittest.TestCase):
         self.assertEqual(second.root.tag, tags.STR)
 
     def test_resolve_once_per_definition(self) -> None:
-        seen: list[NodeStart] = []
+        seen: list[ev.NodeStart] = []
 
-        def resolve(event: NodeStart) -> Tag:
+        def resolve(event: ev.NodeStart) -> Tag:
             seen.append(event)
             if isinstance(event, ev.Scalar):
                 return tags.STR
@@ -109,7 +112,7 @@ class ComposerTests(unittest.TestCase):
         self.assertIs(doc.root.value[0], doc.root)
 
     def test_complex_keys_and_duplicate_candidates_stay_in_order(self) -> None:
-        (doc,) = compose("{&a [k]: one, *a : two, k: 3, k: 4}")
+        (doc,) = Composer(parse("{&a [k]: one, *a : two, k: 3, k: 4}"))
         assert isinstance(doc.root, MappingNode)
         first, alias, third, fourth = doc.root.value
         self.assertIsInstance(first[0], SequenceNode)
@@ -122,7 +125,7 @@ class ComposerTests(unittest.TestCase):
 
     def test_span_per_occurrence_including_alias_keys(self) -> None:
         text = "{あ: &a [*a, *a], *a : *a}"
-        (doc,) = compose(bytearray(text.encode()))
+        (doc,) = Composer(parse(bytearray(text.encode())))
         root = doc.root
         assert isinstance(root, MappingNode)
         seq = root.value[0][1]

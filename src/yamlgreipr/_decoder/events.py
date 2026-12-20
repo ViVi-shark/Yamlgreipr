@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from .._model.tags import Tag
-from .positions import Span
+from .positions import Mark, Span
 from .syntax import CollectionStyle, ScalarStyle
 
 
@@ -45,6 +45,7 @@ class NodeEvent(Event):
 
     anchor: str | None = None
     tag: Tag | None = None
+    tag_start: Mark | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,3 +72,6 @@ class MappingStart(NodeEvent):
 @dataclass(frozen=True, slots=True)
 class MappingEnd(Event):
     pass
+
+
+NodeStart = Scalar | SequenceStart | MappingStart

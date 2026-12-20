@@ -9,20 +9,22 @@ from typing import TypeAlias
 
 from .._model.nodes import MappingNode, Node, ScalarNode, SequenceNode
 from .._model.tags import Tag
+from .._schema import Schema
 from . import events as ev
+from .keys import check_keys
 from .parser import parse
 from .positions import Span
+from .resolver import Resolver
 from .syntax import ScalarStyle
 
-NodeStart: TypeAlias = ev.Scalar | ev.SequenceStart | ev.MappingStart
-TagResolver: TypeAlias = Callable[[NodeStart], Tag]
+TagResolver: TypeAlias = Callable[[ev.NodeStart], Tag]
 _Occurrence: TypeAlias = tuple[Node | None, int]
 _ROOT: _Occurrence = (None, 0)
 _PLAIN = Tag("?")
 _NON_PLAIN = Tag("!")
 
 
-def _unresolved_tag(event: NodeStart) -> Tag:
+def _unresolved_tag(event: ev.NodeStart) -> Tag:
     """Keep explicit tags and assign only non-specific defaults (§3.3.2)."""
     if event.tag is not None:
         return event.tag
@@ -77,18 +79,18 @@ class _Frame:
 def compose(
     source: str | bytes | bytearray,
     *,
-    resolve: TagResolver = _unresolved_tag,
+    schema: Schema = "core",
     max_depth: int | None = 256,
 ) -> Iterator[Document]:
     """Parse and compose a stream without constructing Python values."""
-    return iter(Composer(parse(source, max_depth=max_depth), resolve=resolve))
+    return iter(Composer(parse(source, max_depth=max_depth), resolve=Resolver(schema)))
 
 
 class Composer:
-    """Consume a parser stream without reading ahead into the next document."""
+    """Without a resolver, preserve unresolved graphs for syntax inspection."""
 
     def __init__(
-        self, events: Iterable[ev.Event], *, resolve: TagResolver = _unresolved_tag
+        self, events: Iterable[ev.Event], *, resolve: TagResolver | None = None
     ) -> None:
         self.events = iter(events)
         self.resolve = resolve
@@ -109,6 +111,7 @@ class Composer:
     def _document(self, start: ev.DocumentStart) -> Document:
         anchors: dict[str, Node] = {}
         spans: dict[_Occurrence, Span] = {}
+        mappings: list[MappingNode] = []
         stack: list[_Frame] = []
         root: Node | None = None
 
@@ -116,13 +119,18 @@ class Composer:
             if isinstance(event, ev.DocumentEnd):
                 if root is None or stack:
                     raise ValueError("Incomplete document")
-                return Document(root, start, event, MappingProxyType(spans))
+                doc = Document(root, start, event, MappingProxyType(spans))
+                if self.resolve is not None:
+                    check_keys(mappings, doc.span_for)
+                return doc
 
             if isinstance(event, (ev.SequenceEnd, ev.MappingEnd)):
                 if not stack:
                     raise ValueError("Unexpected collection end")
                 frame = stack.pop()
                 frame.close(event)
+                if isinstance(frame.node, MappingNode):
+                    mappings.append(frame.node)
                 key = frame.occurrence
                 spans[key] = Span(spans[key].start, event.span.end)
                 continue
@@ -155,8 +163,8 @@ class Composer:
                 stack.append(_Frame(node, occurrence))
         raise ValueError("Missing document end")
 
-    def _new_node(self, event: NodeStart) -> Node:
-        tag = self.resolve(event)
+    def _new_node(self, event: ev.NodeStart) -> Node:
+        tag = _unresolved_tag(event) if self.resolve is None else self.resolve(event)
         if isinstance(event, ev.Scalar):
             return ScalarNode(tag, event.value)
         if isinstance(event, ev.SequenceStart):
