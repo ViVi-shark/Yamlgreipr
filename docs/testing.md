@@ -2,7 +2,7 @@
 
 標準ライブラリの `unittest` で各処理段階と公開 API を検査する。
 YAML Test Suite の期待値との一致、仕様本文との照合、性能の測定は別々に扱う。
-[検証報告](validation.md) に公式 HTML の照合手順、実測値、既知の制限を記載した。
+[仕様対応表](conformance.md)には規則ごとの実装とテスト、[利用上の制限](validation.md)には解釈が分かれる入力例を示す。
 
 ## 実行方法と配置
 
@@ -77,7 +77,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 複数文書では入力を読む時点、途中で反復をやめたときの挙動、後続文書での失敗、
 同じデコーダーでの複数の反復が互いに影響しないことを検査する。
 
-## 公開 API とパッケージ構成の確認
+### 公開名とパッケージ構成
 
 [読み込み API](api.md) の公開名 7 件、4 関数と `YAMLDecoder` の引数・既定値、
 `decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
@@ -93,7 +93,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 ```sh
 uv run --locked python -m unittest tests.integration.test_api tests.test_package
 uv run --locked mypy
-uv build
+uv build --no-sources
 ```
 
 [CI](../.github/workflows/ci.yml) では wheel とソース配布物（sdist）をそれぞれ新しい環境に
@@ -141,6 +141,8 @@ uv run --locked python -m tests.conformance --strict
 比較だけを集計する。CI では両段階を厳格モードで実行する。
 データが欠落・破損している場合はどちらのモードも失敗する。
 
+同梱の 402 件に対する各段階の期待件数は次のとおり。
+
 | 判定段階 | 合格 pass | 既知の差異 known_difference | 失敗 fail | 未実装 pending | 対象外 excluded |
 |---|---:|---:|---:|---:|---:|
 | イベント・構文エラー | 400 | 2 | 0 | 0 | 0 |
@@ -151,8 +153,7 @@ uv run --locked python -m tests.conformance --strict
 上流と異なる結果のうち、[登録したイベント列または文書の値](../tests/conformance/expectations.py)に
 その段階の出力全体が一致した場合だけ `known_difference` とし、厳格モードでも失敗に数えない。
 別の差異が出た場合は失敗とする。上流と一致するようになった場合も、通常の単体テストで
-判定の変化を検出する。更新時は [Issue #118](https://github.com/yaml/yaml-test-suite/issues/118)
-と公式正誤表を確認し、登録の要否を再検討する。
+判定の変化を検出する。
 
 各行の母数は同じ 402 件。正常系は 308 件、異常系は 94 件。
 JSON との値の比較対象外は異常系 94 件、JSON のない正常系 29 件、Core で未対応のタグを含む
@@ -165,7 +166,7 @@ JSON のない 29 件は [別のテスト](../tests/conformance/test_values.py) 
 
 [ランナー](../tests/conformance/runner.py) の `run` に次の引数を渡す。
 
-- `parse` は [実装したパーサー](../src/yamlgreipr/_decoder/parser.py) を既定で呼び出す。
+- `parse` は [パーサー](../src/yamlgreipr/_decoder/parser.py) を既定で呼び出す。
   正常系は [比較用の表記](../tests/conformance/notation.py) と `test.event` を全文比較する。
   異常系は構文・文字・復号のエラーだけを合格とし、未対応タグや変換失敗は合格にしない。
   異常系での診断位置は単体テストで別に検証する。未知の指示や新しいマイナーバージョンに対する
@@ -202,12 +203,41 @@ uv run --locked python -m tests.conformance
 生成物のハッシュを確認してから検証値・件数・この文書を更新する。
 仕様との不一致は [仕様対応表](conformance.md) に根拠とともに記録する。
 
-## 回帰と堅牢性
+## 仕様書との照合
 
-不具合は再現する最小入力を先に追加してから修正する。深い入れ子、広いコレクション、
-多数の同一参照、切れたエスケープ、空ノード列を試す。停止性の確認には時間制限付きの
-別プロセスを使い、循環グラフは参照をたどる回数を制限して検査する。
-[入力を生成するテスト](../tests/integration/test_robustness.py) は固定シードと 60 秒の上限を使う。
+[照合ツール](../tests/conformance/audit.py) は生成規則 211 件の番号・所属節を[仕様対応表](conformance.md)と比較し、
+掲載例 132 件（正常例 123 件、異常例 9 件）の構文を検査する。
+公式 HTML を取得してリポジトリのルートで実行する。
+
+```sh
+curl -fLsS https://yaml.org/spec/1.2.2/ -o .venv/yaml-1.2.2.html
+uv run --locked python -m tests.conformance.audit .venv/yaml-1.2.2.html
+```
+
+HTML の SHA-256 が固定値と異なる場合は照合を停止する。
+例中の可視化記号を空白、タブ、BOM などに戻し、例 6.9 のファイル末尾表記を除去する。
+例 7.22 の長いキーの省略部分は 1,025 文字で置き換える。
+異常例は 5.2、5.10、5.14、6.15、6.17、6.25、6.27、7.22、8.3 である。
+複数の誤りを含む例では最初の構文エラーまでを検査する。掲載例の出力欄は値の比較に使わない。
+
+## 境界条件と堅牢性
+
 [境界テスト](../tests/conformance/test_boundaries.py) では暗黙キー、Unicode エスケープ、
-ブロックスカラー、JSON との相互運用などを確認する。これらは通常のテストに含める。
-公式 HTML との照合と性能測定は [検証報告](validation.md) の手順で別途実施する。
+ブロックスカラー、JSON との相互運用などを確認する。
+[堅牢性のテスト](../tests/integration/test_robustness.py) は別プロセスで実行し、制限時間を 60 秒とする。
+固定シードで生成した文字列とバイト列を各 5,000 件、UTF-8・16・32 の入力を各バイト位置で切ったデータ、
+深い入れ子や循環を含む参照を使って、処理が終了し、失敗時の診断位置が入力の範囲に収まることを確認する。
+
+## 処理時間とメモリの測定
+
+```sh
+uv run --locked python -m tests.benchmark --size 1000 --repeat 5
+```
+
+[測定プログラム](../tests/benchmark.py) は、マッピングの対、シーケンスの要素、リテラルの行、
+独立した文書、同一ノードへの参照を、それぞれ指定件数とその 2 倍の件数で生成する。
+各入力で予備実行の後、`loads_all` を最後まで反復する時間の中央値をミリ秒で表示する。
+文書の値は反復中に蓄積しない。
+
+メモリは別の実行で `tracemalloc` が記録する追加割り当てのピークを KiB で示す。
+入力文字列やプロセス全体の常駐メモリは含まない。測定値は環境に依存するため、CI の合否判定には使わない。

@@ -1,22 +1,21 @@
 # Yamlgreipr
 
-Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML パーサーです。
-Python の `json` に近い API で文字列、バイト列、ファイルから YAML を読み込めます。
-読み込み専用で、書き出しには対応していません。[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への対応範囲、性能の実測値、
-既知の制限は[検証報告](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md)で確認できます。
+Yamlgreipr は標準ライブラリだけで動作する、読み込み専用の純 Python 製 YAML パーサーです。
+Python 3.10 以上で、`json` に近い API を使って文字列、バイト列、ファイルから YAML を読み込めます。
+[YAML 1.2.2 の対応範囲](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/conformance.md)と
+[利用上の制限](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md)を確認できます。
 
-## インストール
+## インストールと動作確認
 
-Python 3.10 以上で利用できます。初版 0.1.0 の公開前は、リポジトリのルートで
-`uv sync --locked` を実行し、以下の例を `uv run python` で試せます。
-
-PyPI での公開後は、利用するプロジェクトで次のコマンドを実行してください。
+ローカルのソースからインストールするには、リポジトリのルートで `python -m pip install .` を実行します。
+[uv](https://docs.astral.sh/uv/) で開発環境を用意して試す場合は、次のコマンドを使います。
 
 ```sh
-uv add yamlgreipr
+uv sync --locked
+uv run --locked python -c "import yamlgreipr; print(yamlgreipr.loads('port: 8080'))"
 ```
 
-pip を使う場合は `python -m pip install yamlgreipr` でインストールできます。
+`{'port': 8080}` が表示されます。以下の例は `uv run --locked python` で試せます。
 
 ## 使い方
 
@@ -71,51 +70,28 @@ else:
 
 ### 利用上の注意
 
+- ブロックスカラーでは入力末尾に改行を補いません。YAML Test Suite と結果が異なる [2 件の例](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md#ブロックスカラーの末尾改行)があります。
 - Core スキーマで `yes` や `on` は文字列、`012` は十進数の `12` です。
 - 未対応のタグや Python の辞書で表現できないキーは拒否します。`<<` のマージ処理は行いません。
 - 入力全体をメモリに保持します。入力サイズは必要に応じて呼び出し側で制限してください。
   `max_depth` の既定値は 256 です。エイリアスによる循環参照もあり得ます。
 
-## 開発版を確認する
-
-[uv](https://docs.astral.sh/uv/) を
-インストールし、リポジトリのルートで次のコマンドを実行してください。
-
-```sh
-uv sync --locked
-uv run python -c "import yamlgreipr; print(yamlgreipr.__file__)"
-```
-
-`src/yamlgreipr/__init__.py` のパスが表示されれば、開発版を読み込めています。
-テストとビルドの手順は[開発ガイド](https://github.com/ViVi-shark/Yamlgreipr/blob/main/CONTRIBUTING.md)を参照してください。
-
-## テストの実行
-
-```sh
-uv run --locked python -m unittest discover -s tests
-uv run --locked python -m tests.conformance --strict
-```
-
-1 つ目はテスト全体を実行します。2 つ目は同梱の YAML Test Suite 402 件に対して、
-イベント列と構文エラーを検証し、比較可能な 263 件で Python の値も照合します。
-ブロックスカラーの末尾では PyYAML と同様に、入力にない改行を補いません。
-このため両方の集計で同じ 2 件を[既知の差異](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md#ブロックスカラーの末尾改行)として表示します。
-失敗または未実装のケースがあれば終了コードは 1 です。詳しくは[テスト方針](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/testing.md)を参照してください。
-
 ## 関連資料
 
-[変更履歴](https://github.com/ViVi-shark/Yamlgreipr/blob/main/CHANGELOG.md)と
-[リリース手順](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/releasing.md)を公開しています。
-
-| 資料 | 内容 |
+| 利用者向け | 内容 |
 |---|---|
-| [読み込み API](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/api.md) | 入力、文書数、スキーマ、深さの上限 |
-| [パーサーの構成](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/architecture.md) | 処理の流れと将来のシリアライザとの依存関係 |
+| [読み込み API](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/api.md) | 入力形式、文書数、スキーマ、深さの上限 |
+| [例外と警告](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/error-handling.md) | エラーコード、行・列、例外の捕捉方法 |
+| [利用上の制限と仕様の解釈](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md) | 辞書キー、フロー形式の区切り、末尾改行の扱い |
+| [仕様対応表](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/conformance.md) | YAML 1.2.2 の各規則と実装・テストの対応 |
+
+| 開発者向け | 内容 |
+|---|---|
+| [開発ガイド](https://github.com/ViVi-shark/Yamlgreipr/blob/main/CONTRIBUTING.md) | 環境構築、静的検査、テストの実行 |
+| [パーサーの構成](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/architecture.md) | 処理の流れとモジュール間の依存関係 |
 | [内部データモデル](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/data-model.md) | ノード、タグ、エイリアス、キーの比較 |
-| [例外と警告](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/error-handling.md) | エラーの種類、位置、通知のタイミング |
-| [仕様対応表](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/conformance.md) | YAML 1.2.2 の各節と生成規則ごとの進捗 |
-| [テスト方針](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/testing.md) | 受け入れケースと仕様適合性の判定方法 |
-| [検証報告](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/validation.md) | 仕様書の掲載例、異常系の検査、性能とメモリの測定結果 |
+| [テスト方針](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/testing.md) | YAML Test Suite の集計、仕様書との照合、性能測定 |
+| [リリース手順](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/releasing.md) | 配布物の検査と GitHub Actions の設定 |
 
 ## ライセンス
 

@@ -1,32 +1,13 @@
 # リリース手順
 
-Yamlgreipr は `yamlgreipr` という名前で wheel とソース配布物（sdist）を提供する。
-バージョンは [pyproject.toml](../pyproject.toml) の `project.version` を基準とする。
-以下は初版 `0.1.0` の例である。検証には PyPI のアカウントも公開権限も必要ない。
-
-## 0.1.0 の準備状況
-
-2026 年 12 月 21 日に Milestone 10 のリリース準備として以下を確認した。
-この記録には外部サービスへのアップロードやアカウント設定は含まない。
-
-| 項目 | 確認結果 |
-|---|---|
-| [公開 API](api.md)・日本語資料 | 公開名 7 件と呼び出し方を照合。README の使用例 3 件を両形式のインストール後に実行 |
-| 型情報 | 両形式に `py.typed` を同梱し、それぞれの環境を参照した mypy の検査に合格 |
-| ライセンス・依存関係 | ISC（ViVi）の原文と両形式のライセンスが一致。実行時の外部依存は 0 件 |
-| 配布物 | wheel と sdist のソースと型マーカーが一致。同一環境での再ビルドで両形式の SHA-256 が一致 |
-| インストール | Python 3.12 のクリーンな仮想環境 2 つで、それぞれ 159 テストに合格 |
-| リリース設定 | GitHub Actions の設定と[変更履歴](../CHANGELOG.md)を整備。PyPI と TestPyPI の送信前検査に合格 |
-
-YAML Test Suite との差異 2 件は[末尾改行の方針](validation.md#ブロックスカラーの末尾改行)に従って別に集計する。
+配布名は `yamlgreipr`。バージョンは [pyproject.toml](../pyproject.toml) の `project.version` を使う。
+検証だけなら PyPI のアカウントや公開権限は不要である。
 
 ## 公開前の確認
 
-1. [読み込み API](api.md)、[README](../README.md)、[変更履歴](../CHANGELOG.md) を見直す。
-   既知の差異や制限が変わった場合は[検証報告](validation.md)も更新する。
-2. `uv version --short` で対象のバージョンを確認する。次版では `uv version` で変更して
-   `uv.lock` と合わせてコミットする。
-3. リポジトリのルートで次の検査を行う。ビルド先には今回の配布物だけを置く。
+1. [README](../README.md)、[読み込み API](api.md)、[利用上の制限](validation.md) が実装と一致することを確認する。
+2. `uv version --short` で対象のバージョンを確認する。
+3. リポジトリのルートで次のコマンドを実行し、空のディレクトリに wheel とソース配布物（sdist）を生成する。
 
 ```sh
 uv sync --locked
@@ -80,7 +61,7 @@ done
 gh workflow run release.yml --ref main -f target=verify
 ```
 
-### 初回公開前の設定
+### 公開先の設定
 
 1. リポジトリの [Environments](https://github.com/ViVi-shark/Yamlgreipr/settings/environments) に
    `testpypi` と `pypi` を作る。デプロイ対象はタグ `v*` に絞り、本番の承認者も必要に応じて設定する。
@@ -99,24 +80,39 @@ gh workflow run release.yml --ref main -f target=verify
 公開ジョブだけが `id-token: write` を持つ。リポジトリに長期 API トークンを保存しない。
 同じ実行で検査した配布物を取得して SHA-256 を照合し、再ビルドせずに送信する。
 
-## 公開する場合の操作
+## タグを指定した公開
 
-1. 公開日と配布状況を変更履歴と README に反映し、CI が成功したコミットに
-   `v0.1.0` タグを作成する。タグの参照先と公開予定のコミットが一致することを確認する。
-2. TestPyPI で試すときは `gh workflow run release.yml --ref v0.1.0 -f target=testpypi` を実行する。
-   実行結果で公開ジョブの成功を確認し、別の環境でインストールする。
+以下の手順では、CI が成功したコミットに対応するタグを指定する。
+対象のコミットをチェックアウトし、`uv version --short` が返すバージョンとタグの対応を確認する。
 
-   ```sh
-   uv run --isolated --no-project --no-cache --default-index https://test.pypi.org/simple/ \
-       --with yamlgreipr==0.1.0 python -I -c 'import yamlgreipr as y; assert y.loads("a: 1") == {"a": 1}'
-   ```
+```sh
+version=$(uv version --short)
+tag="v$version"
+git rev-parse HEAD
+git rev-parse "$tag^{commit}"
+```
 
-3. 本番公開時だけ `gh workflow run release.yml --ref v0.1.0 -f target=pypi` を実行する。
-   [PyPI のプロジェクトページ](https://pypi.org/project/yamlgreipr/) で説明、ライセンス、
-   2 形式のファイルとハッシュを確認し、上のコマンドの取得先を `https://pypi.org/simple/` に変えて試す。
-4. 対象タグの GitHub Release に変更履歴の要点、既知の制限、PyPI へのリンクを記載する。
-   公開済みのファイルに修正が必要なら、次のバージョンを作成する。
+両方のコミット ID が一致し、タグが GitHub 上に存在することを確認する。
+次のコマンドはそれぞれ指定したサービスに実際にアップロードする。
 
-参考にした公式資料は [uv のビルドと公開](https://docs.astral.sh/uv/guides/package/)、
-[PyPI の初回登録](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)、
-[GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。
+| 公開先 | GitHub CLI のコマンド |
+|---|---|
+| TestPyPI | `gh workflow run release.yml --ref "$tag" -f target=testpypi` |
+| PyPI | `gh workflow run release.yml --ref "$tag" -f target=pypi` |
+
+Actions の実行結果で `publish` ジョブの成功を確認する。
+TestPyPI からインストールして動作を確かめるには、次のコマンドを使う。
+
+```sh
+uv run --isolated --no-project --no-cache --default-index https://test.pypi.org/simple/ \
+    --with "yamlgreipr==$version" python -I -c 'import yamlgreipr as y; assert y.loads("a: 1") == {"a": 1}'
+```
+
+PyPI の場合は取得先を `https://pypi.org/simple/` に変える。
+プロジェクトページで説明、ライセンス、両形式のファイルとハッシュを照合する。
+
+## 公式資料
+
+- [uv のビルドと公開](https://docs.astral.sh/uv/guides/package/)
+- [PyPI の Trusted Publisher 登録](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+- [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)

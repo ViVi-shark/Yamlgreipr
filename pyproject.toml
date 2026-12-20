@@ -20,7 +20,6 @@ classifiers = [
 [project.urls]
 Repository = "https://github.com/ViVi-shark/Yamlgreipr"
 Documentation = "https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/api.md"
-Changelog = "https://github.com/ViVi-shark/Yamlgreipr/blob/main/CHANGELOG.md"
 Issues = "https://github.com/ViVi-shark/Yamlgreipr/issues"
 
 [build-system]
