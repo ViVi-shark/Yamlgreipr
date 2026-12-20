@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import BinaryIO, TextIO
 
 from .encoding import decode, detect_encoding, normalize_breaks
 from .positions import Mark
+
+
+def read_method(stream: TextIO | BinaryIO) -> Callable[[], str | bytes | bytearray]:
+    """Validate a file-like input without performing I/O."""
+    read: Callable[[], str | bytes | bytearray] | None = getattr(stream, "read", None)
+    if not callable(read):
+        raise TypeError("Expected a readable stream")
+    return read
 
 
 def _allowed(char: str, quoted: bool) -> bool:
@@ -50,9 +59,7 @@ class Reader:
     @classmethod
     def from_stream(cls, stream: TextIO | BinaryIO) -> Reader:
         """Read once from the current position without closing or seeking."""
-        read = getattr(stream, "read", None)
-        if not callable(read):
-            raise TypeError("Expected a readable stream")
+        read = read_method(stream)
         return cls(read())
 
     @property

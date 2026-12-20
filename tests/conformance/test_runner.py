@@ -64,7 +64,7 @@ class RunnerTests(unittest.TestCase):
         cls.cases = {case.id: case for case in load_cases()}
 
     def test_pending_is_never_a_pass(self) -> None:
-        results = run(self.cases.values(), parse=None)
+        results = run(self.cases.values(), parse=None, load_all=None)
         self.assertEqual(
             Counter(r.status for r in results),
             {Status.PENDING: 681, Status.EXCLUDED: 123},
@@ -93,7 +93,21 @@ class RunnerTests(unittest.TestCase):
         )
         self.assertEqual([r.status for r in results], [Status.PASS, Status.PASS])
         self.assertEqual(exit_code(results, strict=True), 0)
-        self.assertEqual(run([case], load_all=lambda _: [])[1].status, Status.PENDING)
+        self.assertEqual(
+            run([case], load_all=lambda _: [], value_ids=set())[1].status,
+            Status.PENDING,
+        )
+
+    def test_only_selected_stages_are_run(self) -> None:
+        case = self.cases["65WH"]
+
+        def unexpected(source: str) -> Iterator[ev.Event]:
+            raise AssertionError("Unexpected stage")
+
+        values = run([case], parse=unexpected, stages=("values",))
+        events = run([case], load_all=unexpected, stages=("events",))
+        self.assertEqual([r.stage for r in events + values], ["events", "values"])
+        self.assertEqual(exit_code(events + values, strict=True), 0)
 
     def test_event_diff_fails(self) -> None:
         result = check_events(self.cases["65WH"], lambda _: [])

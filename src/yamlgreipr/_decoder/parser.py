@@ -31,6 +31,14 @@ class _Properties:
         return self.anchor is not None or self.tag is not None
 
 
+def validate_depth(max_depth: int | None) -> None:
+    if max_depth is not None:
+        if not isinstance(max_depth, int) or isinstance(max_depth, bool):
+            raise TypeError("Expected integer depth or None")
+        if max_depth < 0:
+            raise ValueError("Negative depth limit")
+
+
 def parse(
     source: str | bytes | bytearray, *, max_depth: int | None = 256
 ) -> Iterator[ev.Event]:
@@ -42,11 +50,7 @@ class Parser:
     """Drive one scanner and yield events as productions finish."""
 
     def __init__(self, scanner: Scanner, *, max_depth: int | None = 256) -> None:
-        if max_depth is not None:
-            if not isinstance(max_depth, int) or isinstance(max_depth, bool):
-                raise TypeError("Expected integer depth or None")
-            if max_depth < 0:
-                raise ValueError("Negative depth limit")
+        validate_depth(max_depth)
         self.scanner = scanner
         self.reader = scanner.reader
         self.max_depth = max_depth

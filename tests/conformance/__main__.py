@@ -27,7 +27,7 @@ def main() -> int:
     args = parser.parse_args()
     cases = load_cases()
     stages = (args.stage,) if args.stage else ("events", "values")
-    results = [r for r in run(cases) if r.stage in stages]
+    results = run(cases, stages=stages)
     if args.json:
         print(json.dumps([asdict(r) for r in results], ensure_ascii=True))
     else:

@@ -7,10 +7,11 @@ from difflib import unified_diff
 from enum import Enum
 from math import copysign
 
-from yamlgreipr import YAMLDecodeError
+from yamlgreipr import YAMLDecodeError, loads_all
 from yamlgreipr._decoder.events import Event
 from yamlgreipr._decoder.parser import parse as parse_events
 
+from .expectations import UNKNOWN_TAGS
 from .fixtures import Case
 from .notation import render
 
@@ -101,7 +102,11 @@ def check_values(case: Case, load_all: Loader | None) -> Result:
     try:
         actual = list(load_all(case.source))
     except YAMLDecodeError as exc:
+        if case.id in UNKNOWN_TAGS and exc.code == "unknown_tag":
+            return Result(case.id, "values", Status.EXCLUDED, "Tag outside Core schema")
         return Result(case.id, "values", Status.FAIL, f"{exc.code}: {exc}")
+    if case.id in UNKNOWN_TAGS:
+        return Result(case.id, "values", Status.FAIL, "Expected an unsupported tag")
     if not same_value(expected, actual):
         return Result(
             case.id, "values", Status.FAIL, f"Expected {expected!r}, got {actual!r}"
@@ -113,12 +118,16 @@ def run(
     cases: Iterable[Case],
     *,
     parse: Parser | None = parse_events,
-    load_all: Loader | None = None,
-    value_ids: Set[str] = frozenset(),
+    load_all: Loader | None = loads_all,
+    value_ids: Set[str] | None = None,
+    stages: tuple[str, ...] = ("events", "values"),
 ) -> list[Result]:
-    """Only opt into value comparisons reviewed for the selected schema."""
+    """Compare the pinned Core cases, optionally limiting approved value IDs."""
     results = []
     for case in cases:
-        results.append(check_events(case, parse))
-        results.append(check_values(case, load_all if case.id in value_ids else None))
+        if "events" in stages:
+            results.append(check_events(case, parse))
+        if "values" in stages:
+            approved = value_ids is None or case.id in value_ids
+            results.append(check_values(case, load_all if approved else None))
     return results
