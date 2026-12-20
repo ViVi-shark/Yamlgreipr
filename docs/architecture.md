@@ -1,9 +1,9 @@
 # パーサーの構成
 
-Milestone 2 で定めた実装方針。以下のパスは `src/yamlgreipr/` を起点とする予定配置である。
+以下のパスは `src/yamlgreipr/` を起点とする。
 M3 では [読み込み専用の型](../src/yamlgreipr/_decoder) と [共通の型](../src/yamlgreipr/_model)
 を分離した。M4 で Reader、M5 で Scanner と Parser、M6 で Composer を追加した。
-M7 では Resolver とマッピングのキー検査を Composer に接続した。
+M7 では Resolver とマッピングのキー検査を Composer に接続し、M8 で Python の値への変換と公開 API を実装した。
 
 ## データの流れ
 
@@ -23,14 +23,26 @@ flowchart TD
 
 | モジュール | 入力 → 出力 | 責務と状態の寿命 |
 |---|---|---|
-| `__init__.py`、`_decoder/decoder.py` | [公開 API](api.md) の引数 → 値またはイテレータ | 名前の公開、設定検査、入力の取得、文書数の検査、例外の変換。解析状態は呼び出し単位 |
+| `__init__.py`、`_decoder/decoder.py` | [公開 API](api.md) の引数 → 値またはイテレータ | 名前の公開、設定検査、入力の取得、文書数の検査。解析状態は呼び出し単位 |
 | `_decoder/encoding.py`、`_decoder/reader.py` | 文字列・バイト列・ファイル → 先読み可能な文字の列と原文位置 | 復号、改行の認識、位置追跡。ストリーム単位 |
 | `_decoder/scanner.py` | 文字と文脈 → `Token` | 空白とコメントの処理、記号の判定、スカラーの復元。先読みを現在の文脈内に限る |
 | `_decoder/parser.py` | トークン → `Event` の反復 | 生成規則の選択、入れ子、空ノード、文書境界、ディレクティブの検査 |
 | `_decoder/composer.py` | 文書イベント → 根ノードと位置情報 | アンカー登録、参照接続、解決の依頼、キーの一意性検査。文書単位 |
 | `_decoder/resolver.py` | 種類・タグ指定・内容・スキーマ → タグ | 非特定タグの解決、明示タグの種類と内容の検証 |
 | `_decoder/keys.py` | 完成したマッピングと出現位置 → 検査結果 | タグと正規化した内容の比較、重複と循環の検出 |
-| `_decoder/constructor.py` | 根ノード → Python の値 | 変換済みオブジェクトの保持、キーの表現可否と衝突の検査。文書単位 |
+| `_decoder/constructor.py` | 検証済みの文書 → Python の値 | 変換済みオブジェクトの保持、キーの表現可否と衝突の検査。文書単位 |
+
+## 公開 API と文書数の検査
+
+[`YAMLDecoder`](../src/yamlgreipr/_decoder/decoder.py) は Resolver と深さの設定だけを保持する。
+入力ごとに Parser と Composer を生成し、各文書に専用の Constructor を割り当てる。
+単一文書では Parser のイベント列を監視し、文書がない場合はストリーム末尾、
+2 文書目がある場合はその開始位置で `document_count` を報告する。
+2 文書目の内容には進まず、文書数の検査が完了してから Python の値を構築する。
+
+複数文書では入力の型と設定を呼び出し時に検査し、可変の `bytearray` はコピーする。
+ファイルの `read` は最初の反復時に呼ぶ。復号は入力全体に対して行い、
+以降は文書を 1 件ずつ解析・構築して返す。
 
 ## Reader の内部インタフェース
 
@@ -146,6 +158,17 @@ assert failsafe.root.tag == STR
 解決前の状態を調べる場合は `Composer(events)` を使う。この経路では未対応タグや
 重複キーの候補も保持し、参照の接続までを検証できる。
 
+## Python の値の構築
+
+[Constructor](../src/yamlgreipr/_decoder/constructor.py) はノードをキーにして変換結果を記録する。
+コレクションでは空のリストまたは辞書を先に登録し、子の値を順に追加する。
+同じノードが再び現れたら登録済みのオブジェクトを使うため、循環参照も維持できる。
+子の処理中は親のイテレータを明示スタックに保持し、Python の再帰上限に依存しない。
+
+辞書を構築する際は変換後のキーと最初の出現位置を対にして記録する。
+別の YAML キーが同じ Python キーになった場合、書き込み前に両方の位置を報告する。
+数値の変換上限とキーの制約は [例外と警告](error-handling.md) を参照。
+
 ## 文脈を持つ構文解析
 
 各生成規則をジェネレーターで実装し、子の規則を処理する間は親を明示スタックに保持する。
@@ -184,5 +207,5 @@ Python の再帰上限は変更しない。
 
 M3 で [データ構造](data-model.md) と [テスト基盤](testing.md)、M4 で Reader、
 M5 で Scanner と Parser を実装した。M6 ではタグ解決を切り分け、Composer の参照処理を検証した。
-M7 で Resolver とキー検査を接続した。M8 で Constructor と公開 API をつなぐ。
+M7 で Resolver とキー検査を接続した。M8 で Constructor と公開 API をつないだ。
 各段階の進捗は [仕様対応表](conformance.md) に記録する。

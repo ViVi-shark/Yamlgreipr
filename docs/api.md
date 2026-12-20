@@ -1,7 +1,6 @@
-# 読み込み API の設計
+# 読み込み API
 
-**Milestone 2 の設計仕様。** 以下の関数とクラスは実装予定であり、現在のパッケージではまだ呼び出せない。
-公開名はすべて `yamlgreipr` からインポートする。
+以下の関数とクラスはすべて `yamlgreipr` からインポートする。
 
 ## 呼び出し方
 
@@ -14,12 +13,24 @@ import yamlgreipr
 config = yamlgreipr.loads("enabled: true\nport: 8080\n")
 assert config == {"enabled": True, "port": 8080}
 
+decoder = yamlgreipr.YAMLDecoder(schema="failsafe")
+assert decoder.decode("port: 8080") == {"port": "8080"}
+assert list(decoder.decode_all("--- true\n--- 012")) == ["true", "012"]
+```
+
+ファイルを読むときは、反復が終わるまでファイルを開いておく。
+
+```python
+import yamlgreipr
+
 with open("settings.yaml", "rb") as stream:
     for document in yamlgreipr.load_all(stream):
         print(document)
 ```
 
-以下は Python 3.10 で表した予定シグネチャ。型の別名は説明用で、公開 API には含めない。
+## シグネチャ
+
+以下は Python 3.10 で表したシグネチャ。型の別名は説明用で、公開 API には含めない。
 
 ```python
 from collections.abc import Iterator
@@ -109,3 +120,21 @@ JSON スキーマはキーにも適用する。`{"port": 80}` は成功し、`{p
   既定の 256 は本ライブラリの資源管理方針で、YAML 文法の制約とは別に扱う。
 
 失敗するタイミングと捕捉方法は [例外設計](error-handling.md) を参照。
+
+## 参照と辞書キー
+
+アンカーとエイリアスが指すリストや辞書は、同じ Python オブジェクトになる。
+循環参照を含む入力を扱う場合は、結果を再帰的に処理するときにも循環を考慮する。
+
+```python
+import yamlgreipr
+
+obj = yamlgreipr.loads("first: &a [1]\nsecond: *a")
+assert isinstance(obj, dict)
+assert obj["first"] is obj["second"]
+```
+
+同じマッピングに `0xB` と `11` があれば、Core では同じ YAML キーなので
+`duplicate_key` になる。`true` と `1` は異なるタグを持つが、Python の辞書では
+同じキーになるため `key_collision` を報告する。シーケンスやマッピングをキーにすると
+`unsupported_key` になる。いずれも後から現れた値で上書きしない。

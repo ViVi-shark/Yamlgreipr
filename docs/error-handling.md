@@ -8,13 +8,13 @@ M4 の Reader は復号エラーと文字種の違反を報告する。M5 の Sc
 M6 の [Composer](../src/yamlgreipr/_decoder/composer.py) は同じ文書内に先行するアンカーが
 ない場合に `undefined_alias` を報告する。後で定義される名前や前の文書だけで定義された
 名前も対象となる。M7 ではタグ解決とキー検査に関するエラーを追加した。
-Python の値への変換と辞書上のキー衝突の検査は M8 で行う。
+M8 で文書数、数値の変換上限、辞書のキーの表現可否と衝突を検査するようにした。
 
 ## 公開例外
 
 `YAMLError` は `Exception` を継承する。`YAMLDecodeError` は `YAMLError` と
-`ValueError` の両方で捕捉できるようにする。内部の失敗には発生段階と位置を添え、公開境界で
-一度だけ変換する。原因例外があるときは `raise ... from exc` を使う。
+`ValueError` の両方で捕捉できる。各処理段階で入力の位置を添えて例外を生成し、
+公開 API までそのまま伝える。原因例外があるときは `raise ... from exc` を使う。
 
 | 発生条件 | 公開する例外 | 発生時点 |
 |---|---|---|
@@ -68,17 +68,18 @@ BOM は原文位置に含め、文書接頭部として消費した場合は表�
 明示タグのエラーでは、`&a !!int abc` のようにアンカーが先に現れても `!!int` の先頭を示す。
 重複キーがエイリアスの場合は参照元の `*` の位置を示す。キーに含まれる整数や十進指数を
 正規化するときに Python の整数変換上限を超えると、そのキーの先頭で `numeric_limit` を報告する。
+値の変換でも整数の桁数制限や、有限の数値が `float` の範囲を超えて無限大となる場合は
+`numeric_limit` になる。明示的に無限大を表す `.inf` や `-.inf` は受理する。
 
 例えば `"a: 1\r\na: 2"` は `duplicate_key` で、`pos=6`、`lineno=2`、
 `colno=1`、`related_pos=0` となる。捕捉時にはメッセージの解析を避け、属性を利用する。
 
 ```python
-from yamlgreipr import YAMLDecodeError
-from yamlgreipr._decoder.composer import compose
+import yamlgreipr
 
 try:
-    next(compose("a: 1\r\na: 2"))
-except YAMLDecodeError as exc:
+    yamlgreipr.loads("a: 1\r\na: 2")
+except yamlgreipr.YAMLDecodeError as exc:
     print(exc.code, exc.lineno, exc.colno)
 ```
 

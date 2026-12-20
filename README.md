@@ -1,14 +1,28 @@
 # Yamlgreipr
 
 Yamlgreipr は、標準ライブラリだけで動作する純 Python の YAML パーサーです。
-[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への準拠と、Python の
-`json` に近い読み込み API の提供を目指しています。
+Python の `json` に近い API で文字列、バイト列、ファイルから YAML を読み込めます。
+開発版であり、[YAML 1.2.2](https://yaml.org/spec/1.2.2/) への適合性は検証中です。
 
-**開発状況**　Milestone 7 で Core・JSON・Failsafe の各スキーマによるタグ解決と
-[マッピングの重複キー検査](docs/data-model.md)に対応しました。たとえば、既定の Core では
-`0xB` と `11` は同じ整数を表すため、同じマッピングのキーに使うとエラーになります。
-現在は[ノードグラフを構築する内部 API](docs/architecture.md) まで実装しています。
-Python の値への変換と `load`、`loads` などの公開は Milestone 8 の予定です。
+## 使い方
+
+```python
+import yamlgreipr
+
+config = yamlgreipr.loads("enabled: true\nports: [80, 443]\n")
+assert config == {"enabled": True, "ports": [80, 443]}
+
+docs = yamlgreipr.loads_all("--- first\n--- second\n")
+assert list(docs) == ["first", "second"]
+```
+
+開いたファイルには `load(fp)` または `load_all(fp)` を使います。
+`load` と `loads` は文書がちょうど 1 件の場合に使えます。
+複数文書を扱う `_all` 付きの関数は、最初の反復時に入力全体を読み込み、文書ごとに値を返します。
+
+既定のスキーマは Core です。`schema="json"` や `schema="failsafe"` も選べます。
+同じ設定で繰り返し読み込む場合は [`YAMLDecoder`](docs/api.md) を使えます。
+重複キーや Python の辞書で衝突するキーは [`YAMLDecodeError`](docs/error-handling.md) になります。
 
 ## 開発版を確認する
 
@@ -27,11 +41,11 @@ uv run python -c "import yamlgreipr; print(yamlgreipr.__file__)"
 
 ```sh
 uv run --locked python -m unittest discover -s tests
-uv run --locked python -m tests.conformance --stage events --strict
+uv run --locked python -m tests.conformance --strict
 ```
 
 1 つ目はテスト全体を実行します。2 つ目は同梱の YAML Test Suite 402 件に対して、
-正常系のイベント列と異常系のエラー検出を検証します。失敗または未実装のケースがあれば
+イベント列と構文エラーを検証し、比較可能な 263 件で Python の値も照合します。失敗または未実装のケースがあれば
 終了コードは 1 です。集計の見方は[テスト方針](docs/testing.md)を参照してください。
 
 ## 設計資料

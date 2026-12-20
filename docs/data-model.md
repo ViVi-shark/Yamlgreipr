@@ -7,7 +7,8 @@
 M5 の [Parser](../src/yamlgreipr/_decoder/parser.py) が生成するイベントはタグハンドルを展開済み。
 M6 の [Composer](../src/yamlgreipr/_decoder/composer.py) が文書ごとにエイリアスを接続する。
 M7 で [タグ解決](../src/yamlgreipr/_decoder/resolver.py) と
-[キー検査](../src/yamlgreipr/_decoder/keys.py) を実装した。Python の値への変換は M8 で行う。
+[キー検査](../src/yamlgreipr/_decoder/keys.py) を実装した。M8 で
+[Python の値への変換](../src/yamlgreipr/_decoder/constructor.py) を追加した。
 
 ## 読み込み中の表現
 
@@ -85,7 +86,7 @@ Constructor は空のコンテナを先に作り、ノードから変換先を�
 
 仕様 §10.1.2 では Failsafe の非特定タグ `?` の扱いをアプリケーションに委ねている。
 Yamlgreipr ではスカラーを文字列とし、コレクションには種類に応じた基本タグを使う。
-下表の Python の型は M8 で構築する予定の型を示す。
+下表の Python の型は Constructor が返す型を示す。
 
 | タグ | Python の型 | 注意点 |
 |---|---|---|

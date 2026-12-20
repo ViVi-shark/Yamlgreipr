@@ -10,7 +10,8 @@ M6 では [Composer の単体テスト](../tests/unit/test_composer.py) と
 [グラフとイベントの照合](../tests/conformance/test_composer.py) を追加した。
 M7 で [タグ解決](../tests/unit/test_resolver.py)、[キーの等価性](../tests/unit/test_keys.py)、
 [Core スキーマでの検査](../tests/conformance/test_resolution.py) を追加した。
-下記の受け入れケースのうち Constructor と公開 API は今後の実装に対する期待結果である。
+M8 で [Python の値の構築](../tests/unit/test_constructor.py)、
+[公開 API](../tests/integration/test_api.py)、[値の比較](../tests/conformance/test_values.py) を追加した。
 
 ## 実行方法と配置
 
@@ -74,6 +75,17 @@ uv run --locked python -m unittest tests.unit.test_resolver tests.unit.test_keys
 空のキーが重複する `2JQS`、同じシーケンスを再びキーとして参照する `X38W` では
 `duplicate_key` と両方のキーの位置を検査する。この検査は構文と Python の値の集計から独立している。
 
+## Python の値と公開 API の検証
+
+```sh
+uv run --locked python -m unittest tests.unit.test_constructor tests.integration.test_api tests.conformance.test_values
+```
+
+型と値、共有参照、循環、キーの衝突、数値の変換上限を確認する。
+公開 API は文字列と各符号化方式のバイト列、テキストとバイナリのファイルで照合する。
+複数文書では入力を読む時点、途中で反復をやめたときの挙動、後続文書での失敗、
+同じデコーダーでの複数の反復が互いに影響しないことを検査する。
+
 ## 初期の受け入れケース
 
 表中の入力は Python の式として示す。テスト名には確認する挙動を英語で書く。
@@ -104,23 +116,25 @@ uv run --locked python -m unittest tests.unit.test_resolver tests.unit.test_keys
 ```sh
 uv run --locked python -m tests.conformance
 uv run --locked python -m tests.conformance --json
-uv run --locked python -m tests.conformance --stage events --strict
+uv run --locked python -m tests.conformance --strict
 ```
 
 通常は集計を表示する。`--json` は各 ID の段階・状態・理由を含む配列を出力する。
 失敗があれば終了コードは 1。通常モードは未実装を許容し、`--strict` では未実装が
 1 件でもあれば 1 を返す。`--stage events` はイベント・構文エラー、`--stage values` は値の
-比較だけを集計する。CI では構文段階の厳格モードを実行する。M7 の時点では、全段階を
-対象にする `--strict` は値の変換が未実装のため 1 を返す。
+比較だけを集計する。CI では両段階を厳格モードで実行する。
 データが欠落・破損している場合はどちらのモードも失敗する。
 
 | 判定段階 | 合格 pass | 失敗 fail | 未実装 pending | 対象外 excluded |
 |---|---:|---:|---:|---:|
 | イベント・構文エラー | 402 | 0 | 0 | 0 |
-| Python の値 | 0 | 0 | 279 | 123 |
+| Python の値 | 263 | 0 | 0 | 139 |
 
 各行の母数は同じ 402 件。正常系は 308 件、異常系は 94 件。
-値の対象外は異常系 94 件と JSON のない正常系 29 件である。
+JSON との値の比較対象外は異常系 94 件、JSON のない正常系 29 件、Core で未対応のタグを含む
+16 件である。未対応タグの 16 件は `unknown_tag` が発生した場合だけ対象外とする。
+JSON のない 29 件は [別のテスト](../tests/conformance/test_values.py) で、13 件の Python の値、
+14 件の `unsupported_key`、2 件の `duplicate_key` を照合する。
 異常系のうち `9MQT/01`、`DK95/01`、`DK95/06` には JSON があるが、エラー指定を優先する。
 
 ### パーサーとの接続
@@ -135,9 +149,9 @@ uv run --locked python -m tests.conformance --stage events --strict
   ケース `6CK3` などの表記に合わせ、比較用の文字列に限ってタグのパーセント符号化を展開する。
   実際のイベントに含まれるタグは [§5.6](https://yaml.org/spec/1.2.2/#56-miscellaneous-characters)
   に従い、`%21` などの表記をそのまま保持する。
-- M8 で `load_all` に文字列から全ドキュメントの値を返す関数を指定する。
-  選んだスキーマと JSON の表現が一致するケースを確認し、`value_ids` に ID の集合を渡す。
-  未確認のものは未実装に残す。空の JSON は 0 文書、複数の JSON 値は各 1 文書として比較する。
+- `load_all` の既定値は文字列を受け取る公開関数 `yamlgreipr.loads_all` で、Core を使用する。
+  比較範囲を限定する場合は `value_ids` に ID の集合を渡し、未確認のものは未実装に残す。
+  空の JSON は 0 文書、複数の JSON 値は各 1 文書として比較する。
   JSON で表せない同一性や循環は別途単体テストを行う。
 
 ### 取得元と更新手順
