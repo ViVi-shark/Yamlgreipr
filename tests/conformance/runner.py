@@ -9,6 +9,7 @@ from math import copysign
 
 from yamlgreipr import YAMLDecodeError
 from yamlgreipr._decoder.events import Event
+from yamlgreipr._decoder.parser import parse as parse_events
 
 from .fixtures import Case
 from .notation import render
@@ -111,7 +112,7 @@ def check_values(case: Case, load_all: Loader | None) -> Result:
 def run(
     cases: Iterable[Case],
     *,
-    parse: Parser | None = None,
+    parse: Parser | None = parse_events,
     load_all: Loader | None = None,
     value_ids: Set[str] = frozenset(),
 ) -> list[Result]:

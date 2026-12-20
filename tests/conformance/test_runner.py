@@ -64,7 +64,7 @@ class RunnerTests(unittest.TestCase):
         cls.cases = {case.id: case for case in load_cases()}
 
     def test_pending_is_never_a_pass(self) -> None:
-        results = run(self.cases.values())
+        results = run(self.cases.values(), parse=None)
         self.assertEqual(
             Counter(r.status for r in results),
             {Status.PENDING: 681, Status.EXCLUDED: 123},

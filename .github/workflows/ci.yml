@@ -41,7 +41,7 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
-      - run: uv run --locked python -m tests.conformance
+      - run: uv run --locked python -m tests.conformance --stage events --strict
       - run: uv build
       - name: Test installed distributions
         run: |

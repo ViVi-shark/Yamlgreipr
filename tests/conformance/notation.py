@@ -1,5 +1,7 @@
 """Render parser events in the test suite's test.event notation."""
 
+from urllib.parse import unquote
+
 from yamlgreipr._decoder import events as ev
 from yamlgreipr._decoder.syntax import CollectionStyle, ScalarStyle
 
@@ -47,7 +49,8 @@ def _render_node(event: ev.MappingStart | ev.SequenceStart | ev.Scalar) -> str:
     if event.anchor is not None:
         line += f" &{event.anchor}"
     if event.tag is not None:
-        line += f" <{event.tag.value}>"
+        # test.event uses decoded URI escapes (6CK3). Keep the real Tag intact.
+        line += f" <{unquote(event.tag.value)}>"
     if isinstance(event, ev.Scalar):
         indicator = ":" if event.style is ScalarStyle.PLAIN else event.style.value
         line += f" {indicator}{event.value.translate(_ESCAPES)}"
