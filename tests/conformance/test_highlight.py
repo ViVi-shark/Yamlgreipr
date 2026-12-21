@@ -3,9 +3,10 @@
 import unittest
 import warnings
 
-from yamlgreipr import HighlightSpan, YAMLDecodeError, highlight
+from yamlgreipr import HighlightSpan, YAMLDecodeError, analyze, highlight, loads
 
 from .fixtures import load_cases
+from .runner import same_value
 
 
 class HighlightConformanceTests(unittest.TestCase):
@@ -41,3 +42,18 @@ class HighlightConformanceTests(unittest.TestCase):
                     if s.start < end and s.end > start
                 )
                 self.assertEqual(highlight(source, start=start, end=end), expected)
+
+    def test_analysis_matches_single_document_decoding(self) -> None:
+        for case in load_cases():
+            with self.subTest(case=case.id), warnings.catch_warnings(record=True):
+                source = case.source
+                try:
+                    expected = loads(source)
+                except YAMLDecodeError as error:
+                    with self.assertRaises(YAMLDecodeError) as raised:
+                        analyze(source)
+                    self.assertEqual(raised.exception.args, error.args)
+                else:
+                    result = analyze(source)
+                    self.assertTrue(same_value(expected, result.document))
+                    self.assertEqual(result.highlights, highlight(source))

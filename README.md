@@ -84,17 +84,21 @@ else:
 `highlight` は YAML 原文の構文範囲とタグを返します。配色は利用側で指定できます。
 
 ```python
-from yamlgreipr import highlight
+from yamlgreipr import analyze
 
 source = "port: 8080 # HTTP"
-spans = highlight(source)
+result = analyze(source)
+assert result.document == {"port": 8080}
+spans = result.highlights
 assert spans[0].tags == ("mapping.key", "string.plain")
 assert source[spans[2].start : spans[2].end] == "8080"
 assert spans[2].tags == ("number.integer",)
 ```
 
-複数文書をまとめて解析でき、`start` と `end` で表示範囲を指定できます。
-[タグ一覧と座標の仕様](docs/api.md#シンタックスハイライト)を参照してください。
+`analyze` は1回の解析で単一文書の値と構文範囲を返します。複数文書には `highlight` または
+`highlight_json` を使えます。`start` と `end` で表示範囲を指定し、エディターに合わせて
+`convert_offsets` で UTF-8・UTF-16 の座標に変換できます。
+[使い方とタグ一覧](docs/highlight.md)・[JSON Schema](docs/highlight_schema.json)を参照してください。
 
 ## 関連資料
 
