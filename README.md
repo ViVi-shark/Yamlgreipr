@@ -10,6 +10,8 @@ Python 3.10 以上で、`json` に近い API を使って文字列、バイト�
 
 ## インストールと動作確認
 
+[PyPI](https://pypi.org/project/yamlgreipr/) からインストールするには `python -m pip install yamlgreipr` を実行します。
+
 ローカルのソースからインストールするには、リポジトリのルートで `python -m pip install .` を実行します。
 [uv](https://docs.astral.sh/uv/) で開発環境を用意して試す場合は、次のコマンドを使います。
 
@@ -113,7 +115,7 @@ assert spans[0].tags == ("number.integer",)
 session.clear()
 ```
 
-[使い方とタグ一覧](docs/highlight.md)・[JSON Schema](docs/highlight_schema.json)を参照してください。
+[使い方とタグ一覧](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/highlight.md)・[JSON Schema](https://github.com/ViVi-shark/Yamlgreipr/blob/main/docs/highlight_schema.json)を参照してください。
 
 ## 関連資料
 
