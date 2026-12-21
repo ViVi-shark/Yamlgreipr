@@ -1,6 +1,6 @@
 [project]
 name = "yamlgreipr"
-version = "0.1.0"
+version = "0.2.0"
 description = "標準ライブラリだけで動作する純 Python の YAML 1.2.2 パーサー"
 readme = "README.md"
 authors = [{ name = "ViVi" }]
