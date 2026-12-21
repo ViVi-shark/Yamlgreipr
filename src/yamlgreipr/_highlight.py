@@ -7,8 +7,10 @@ from typing import Literal
 from ._decoder.captures import Capture, Detail, Recorder
 from ._decoder.decoder import decode_document, loads
 from ._decoder.events import NodeStart, Scalar
-from ._decoder.parser import parse, validate_depth
+from ._decoder.parser import Parser, parse, validate_depth
+from ._decoder.reader import Reader
 from ._decoder.resolver import Resolver
+from ._decoder.scanner import Scanner
 from ._decoder.syntax import ScalarStyle
 from ._decoder.tokens import TokenKind
 from ._model import tags
@@ -98,6 +100,12 @@ class _HighlightResolver:
                 if isinstance(part.kind, ScalarStyle):
                     self.types[part.start] = _TYPES[tag]
         return tag
+
+    def restart(self, pos: int) -> None:
+        """Forget rolled-back types and close any scalar missing a final event."""
+        while self.types and next(reversed(self.types)) >= pos:
+            self.types.popitem()
+        self._cursor = len(self._captures)
 
     def classify(self, event: Scalar) -> None:
         """For highlights alone, allow scalar spellings the loader rejects."""
@@ -195,9 +203,25 @@ def highlight(
     if start == end:
         validate_depth(max_depth)
         return ()
-    for event in parse(source, max_depth=max_depth, recorder=recorder):
-        if isinstance(event, Scalar):
-            resolve.classify(event)
+    reader = Reader(source)
+    scanner = Scanner(reader, recorder=recorder)
+    while True:
+        first_line = reader.mark.lineno
+        try:
+            for event in Parser(scanner, max_depth=max_depth):
+                if isinstance(event, Scalar):
+                    resolve.classify(event)
+            break
+        except YAMLDecodeError as error:
+            if error.code != "syntax":
+                raise
+        # Start a fresh grammar stack on a strictly later line. The shared
+        # reader keeps absolute offsets without copying the unparsed suffix.
+        if not reader.resume_line(first_line):
+            break
+        pos = reader.mark.pos
+        recorder.restart(pos)
+        resolve.restart(pos)
     return _flatten(recorder.captures, resolve.types, start, end)
 
 

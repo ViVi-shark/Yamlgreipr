@@ -45,6 +45,12 @@ class Recorder:
         if end > self._start and (self._end is None or start < self._end):
             self.captures.append(Capture(kind, start, end))
 
+    def restart(self, pos: int) -> None:
+        """Drop any provisional tokens on a line that will be parsed again."""
+        while self.captures and self.captures[-1].end > pos:
+            self.captures.pop()
+        self._content_end = pos
+
     def key(self, start: int) -> None:
         # Block productions may already have consumed trailing gaps and comments.
         if start < self._content_end:

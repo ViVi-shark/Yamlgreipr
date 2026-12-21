@@ -185,13 +185,10 @@ class HighlightTests(unittest.TestCase):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 call("x", **settings)
 
-    def test_depth_and_syntax_errors_outside_window(self) -> None:
+    def test_depth_limit_outside_window_and_unlimited_depth(self) -> None:
         with self.assertRaises(YAMLDecodeError) as raised:
             highlight("a: [[1]]", max_depth=2, end=1)
         self.assertEqual(raised.exception.code, "depth_limit")
-        with self.assertRaises(YAMLDecodeError) as raised:
-            highlight("a: [", end=1)
-        self.assertEqual(raised.exception.code, "syntax")
         nested = "[" * 1100 + "]" * 1100
         self.assertEqual(
             highlight(nested, max_depth=None),

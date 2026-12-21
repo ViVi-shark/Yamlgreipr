@@ -163,7 +163,9 @@ assert obj["first"] is obj["second"]
 ## シンタックスハイライト
 
 `highlight` と `highlight_json` は、複数文書を含む原文の構文範囲をタプルまたは JSON で返す。
+構文エラーがあるときは認識できた部分を返し、後続行から解析の再開を試みる。
 `analyze` は `loads` と同じ規則で単一文書を読み込み、Python の値とハイライト範囲を返す。
+読み込みに失敗すると `YAMLDecodeError` が発生する。
 いずれも入力は `str` で、`start` と `end` は原文のコードポイント単位で指定する。
 エディターの座標に変換するには `convert_offsets` を使う。
 

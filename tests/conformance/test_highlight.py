@@ -14,17 +14,14 @@ class HighlightConformanceTests(unittest.TestCase):
         for case in load_cases():
             with self.subTest(case=case.id), warnings.catch_warnings(record=True):
                 source = case.source
-                if case.error:
-                    with self.assertRaises(YAMLDecodeError):
-                        highlight(source)
-                    continue
                 spans = highlight(source)
                 previous = None
                 for span in spans:
                     gap_start = previous.end if previous is not None else 0
-                    self.assertEqual(
-                        source[gap_start : span.start].strip(" \t\r\n\ufeff"), ""
-                    )
+                    if not case.error:
+                        self.assertEqual(
+                            source[gap_start : span.start].strip(" \t\r\n\ufeff"), ""
+                        )
                     self.assertTrue(0 <= span.start < span.end <= len(source))
                     self.assertNotRegex(source[span.start : span.end], r"[\r\n]")
                     if previous is not None:
@@ -33,7 +30,8 @@ class HighlightConformanceTests(unittest.TestCase):
                             self.assertNotEqual(previous.tags, span.tags)
                     previous = span
                 tail = previous.end if previous is not None else 0
-                self.assertEqual(source[tail:].strip(" \t\r\n\ufeff"), "")
+                if not case.error:
+                    self.assertEqual(source[tail:].strip(" \t\r\n\ufeff"), "")
                 start = len(source) // 3
                 end = len(source) - start
                 expected = tuple(
@@ -42,6 +40,22 @@ class HighlightConformanceTests(unittest.TestCase):
                     if s.start < end and s.end > start
                 )
                 self.assertEqual(highlight(source, start=start, end=end), expected)
+
+    def test_next_document_after_each_syntax_error(self) -> None:
+        for case in load_cases():
+            if not case.error:
+                continue
+            with self.subTest(case=case.id), warnings.catch_warnings(record=True):
+                source = case.source + "\r\n---\r\nsentinel: true"
+                pos = source.index("sentinel:", len(case.source))
+                self.assertEqual(
+                    highlight(source, start=pos),
+                    (
+                        HighlightSpan(pos, pos + 8, ("mapping.key", "string.plain")),
+                        HighlightSpan(pos + 8, pos + 9, ("punctuation.mapping",)),
+                        HighlightSpan(pos + 10, pos + 14, ("boolean",)),
+                    ),
+                )
 
     def test_analysis_matches_single_document_decoding(self) -> None:
         for case in load_cases():

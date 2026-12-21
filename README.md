@@ -98,6 +98,8 @@ assert spans[2].tags == ("number.integer",)
 `analyze` は1回の解析で単一文書の値と構文範囲を返します。複数文書には `highlight` または
 `highlight_json` を使えます。`start` と `end` で表示範囲を指定し、エディターに合わせて
 `convert_offsets` で UTF-8・UTF-16 の座標に変換できます。
+編集中の YAML に構文エラーがあっても、`highlight` と `highlight_json` は認識できた範囲を返します。
+文書を検証する場合は `analyze` または読み込み API を使ってください。
 [使い方とタグ一覧](docs/highlight.md)・[JSON Schema](docs/highlight_schema.json)を参照してください。
 
 ## 関連資料

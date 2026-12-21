@@ -30,7 +30,32 @@ assert result.highlights[0].tags == ("number.integer",)
 `loads` と同じ [`YAMLDecodeError`](error-handling.md) が発生する。
 `highlight` と `highlight_json` は値を構築せず、重複キー、未定義のエイリアス、
 Python の辞書で表現できないキーも表示できる。
-空でない範囲を指定したときは、範囲外の構文エラーや `max_depth` の超過も報告する。
+
+## 編集途中の YAML を表示する
+
+`highlight` と `highlight_json` は、構文エラーがあっても認識できた範囲を返す。
+閉じていない引用符では読み取れた本文とエスケープを残し、配列やマッピングの途中では
+すでに認識した要素と記号を残す。例えば配列の `]` を入力する前でも、次の行のキーを表示できる。
+
+```python
+from yamlgreipr import highlight
+
+source = 'ports: [80, 443,\nenabled: true\ntitle: "下書き'
+spans = highlight(source)
+parts = [(source[s.start : s.end], s.tags) for s in spans]
+assert ("443", ("number.integer",)) in parts
+assert ("enabled", ("mapping.key", "string.plain")) in parts
+assert ("下書き", ("string.double",)) in parts
+```
+
+- 解析を続けられないときはその行の残りを読み飛ばし、後続行を新しい断片として解析する。
+  次のキーやインデントまで読み進めていた場合は、その行の先頭から読み直すことがある。
+- 範囲は元の座標を保つ。括弧や引用符を補わず、判別できなかった箇所は装飾しない。
+  改行を含む引用やブロックスカラーの本文として読める行は、その本文として表示されることがある。
+  再開時に親の入れ子や `%TAG` の宣言は引き継がない。
+- 空でない範囲を指定した場合、`max_depth` の超過や不正な文字は範囲外でも `YAMLDecodeError` になる。
+  構文エラーの診断位置が必要な場合は、単一文書には `analyze`、複数文書には
+  `loads_all` の反復を使う。
 
 ## 原文の範囲を取得する
 

@@ -62,6 +62,14 @@ def exercise() -> None:
                 raise
         else:
             raise AssertionError("Expected malformed input to fail")
+    # Recovery must make progress even across consecutive failures, without
+    # recursively invoking the parser or losing the final valid document.
+    damaged = "bad: [1,\r\ninvalid: &\r\n" * 2500
+    tail = "---\nok: true"
+    recovered = yaml.highlight(damaged + tail, start=len(damaged))
+    if not recovered or recovered[-1].tags != ("boolean",):
+        raise AssertionError("Highlighting did not resume after malformed lines")
+
     entries = yaml.loads("[&a [*a]" + ", *a" * 5000 + "]")
     if not isinstance(entries, list) or len(entries) != 5001:
         raise AssertionError("Unexpected number of aliases")

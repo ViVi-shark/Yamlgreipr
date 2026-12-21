@@ -105,12 +105,14 @@ mypy の `--python-executable` にインストール先の Python を指定し�
 ## ハイライトの検証
 
 ```sh
-uv run --locked python -m unittest tests.integration.test_highlight tests.integration.test_analysis tests.conformance.test_highlight
+uv run --locked python -m unittest tests.integration.test_highlight tests.integration.test_analysis tests.integration.test_recovery tests.conformance.test_highlight
 ```
 
 3 スキーマでの型判定、複合キーの入れ子、引用符とエスケープ、原文位置、引数の検査を行う。
 固定データの正常系では範囲の順序、重複、改行の除外、隣接範囲の結合を調べ、
-表示範囲を指定した結果を全文から切り出した結果と比較する。異常系では構文エラーを確認する。
+表示範囲を指定した結果を全文から切り出した結果と比較する。異常系でも範囲の順序と切り出しを検査し、
+94 件それぞれの後に別の文書を追加してキーと値を認識できることを確認する。
+編集中の入力は、引用符やエスケープを含む原文を 1 文字ずつ伸ばして検査する。
 
 `analyze` は構文解析の回数とノードごとの型判定回数を検査し、固定データ全件について
 `loads` の値または例外、成功時には `highlight` の範囲と照合する。
@@ -255,3 +257,25 @@ uv run --locked python -m tests.benchmark --size 1000 --repeat 5
 
 メモリは別の実行で `tracemalloc` が記録する追加割り当てのピークを KiB で示す。
 入力文字列やプロセス全体の常駐メモリは含まない。測定値は環境に依存するため、CI の合否判定には使わない。
+
+### ハイライトと構文エラーからの復帰
+
+```sh
+uv run --locked python -m tests.benchmark --highlight --size 2500 --repeat 3
+```
+
+全文の範囲を取得する `full` と、末尾 512 コードポイントを指定する `window` を比較する。
+`mapping` は正常なマッピング、`flow` は閉じていない配列、`quoted` はエスケープを含む
+閉じていない二重引用、`recovery` は閉じていない配列と正常なキー・値を交互に並べた入力である。
+
+CPython 3.12.16、Linux x86_64 での測定例を示す。各行は 5,000 件の結果である。
+
+| 入力 | 文字数 | 全文 ms | 末尾 ms | 全文ピーク KiB | 末尾ピーク KiB |
+|---|---:|---:|---:|---:|---:|
+| `mapping` | 67,780 | 355.89 | 337.44 | 4,181.5 | 33.6 |
+| `flow` | 15,006 | 212.30 | 107.82 | 2,415.0 | 84.7 |
+| `quoted` | 20,006 | 47.61 | 28.63 | 1,607.7 | 746.9 |
+| `recovery` | 100,000 | 1,210.71 | 1,289.01 | 10,530.1 | 150.1 |
+
+表示範囲を絞ると保存する範囲の数は減る。構文を判断するために入力全体を読むので、
+処理時間は必ずしも短くならない。長いスカラーでは本文を復元するためのメモリも必要になる。
