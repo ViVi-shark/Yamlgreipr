@@ -40,8 +40,8 @@ class PackageTests(unittest.TestCase):
     def test_dependency_boundaries(self) -> None:
         # Resolve static imports without importing the modules under test again.
         allowed = {
-            "__init__": {"_decoder", "errors"},
-            "_highlight": set(),
+            "__init__": {"_decoder", "_highlight", "errors"},
+            "_highlight": {"_decoder", "_model", "_schema", "errors"},
             "_decoder": {"_decoder", "_model", "_schema", "errors"},
             "_schema": {"_schema", "_model"},
             "_model": {"_model"},

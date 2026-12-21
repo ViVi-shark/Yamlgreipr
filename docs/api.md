@@ -3,7 +3,7 @@
 **当面は後方互換性を保証しない。** 公開 API の引数、戻り値の型、例外の種類などを、
 既存のコードに影響する形で変更することがある。
 
-`yamlgreipr` は次の 7 つの名前を公開する。`_decoder`、`_model`、`_schema` は内部実装である。
+`yamlgreipr` は次の 9 つの名前を公開する。`_decoder`、`_model`、`_schema` は内部実装である。
 
 | 種類 | 名前 | 用途 |
 |---|---|---|
@@ -11,6 +11,7 @@
 | 複数文書 | `load_all`、`loads_all` | 0 件以上の文書を順に返す |
 | デコーダー | `YAMLDecoder` | `decode`、`decode_all` で設定を再利用する |
 | [例外](error-handling.md) | `YAMLError`、`YAMLDecodeError` | YAML 処理全般の例外と読み込み時の例外を捕捉する |
+| [シンタックスハイライト](#シンタックスハイライト) | `highlight`、`HighlightSpan` | 原文の構文範囲とタグを取得する |
 
 ## 呼び出し方
 
@@ -156,3 +157,49 @@ assert obj["first"] is obj["second"]
 `duplicate_key` になる。`true` と `1` は異なるタグを持つが、Python の辞書では
 同じキーになるため `key_collision` を報告する。シーケンスやマッピングをキーにすると
 `unsupported_key` になる。いずれも後から現れた値で上書きしない。
+
+## シンタックスハイライト
+
+`highlight(source, *, schema="core", max_depth=256, start=0, end=None)` は
+`str` の原文を受け取り、`HighlightSpan(start, end, tags)` のタプルを返す。
+文書が複数ある場合も原文の先頭から位置を数える。配色は利用側で決める。
+
+```python
+from yamlgreipr import HighlightSpan, highlight
+
+source = '"猫🐈": true\r\n'
+assert highlight(source, start=2, end=3) == (
+    HighlightSpan(2, 3, ("mapping.key", "string.double")),
+)
+assert highlight(source)[-1].tags == ("boolean",)
+assert highlight(source, schema="failsafe")[-1].tags == ("string.plain",)
+```
+
+- 位置は改行の正規化前の Unicode コードポイント単位で、0 始まりの半開区間 `[start, end)`。
+  原文は `source[span.start : span.end]` で取得できる。文書接頭部の BOM、CR、LF も位置に含め、装飾しない。
+- `0 <= start <= end <= len(source)` を満たす整数を指定する。`end=None` は末尾を表す。
+  空の範囲は `()` を返す。それ以外では原文全体を解析し、境界をまたぐ範囲を切り取る。座標の基準は変わらない。
+- 各範囲は不変で、長さが正、原文順で互いに重ならない。複数行の本文は行ごとに分ける。
+  隣り合う範囲のタグ列が同じなら結合する。装飾のない部分は省略する。
+- `tags` は重複のない文字列のタプルで、外側から内側の順に並ぶ。
+  例えば二重引用されたキー内のエスケープには `("mapping.key", "string.double", "escape")` が付く。
+
+| 対象 | タグ |
+|---|---|
+| コメント、ディレクティブ | `comment`、`directive` |
+| キーの構文 | `mapping.key` |
+| 平文、単一引用、二重引用 | `string.plain`、`string.single`、`string.double` |
+| リテラル形式、折り畳み形式の本文 | `string.literal`、`string.folded` |
+| エスケープ、単一引用内の `''` | `escape` |
+| 整数、浮動小数点数、真偽値、null | `number.integer`、`number.float`、`boolean`、`null` |
+| アンカー、エイリアス、明示タグ | `anchor`、`alias`、`tag` |
+| 文書境界、ブロック形式の `-` | `punctuation.document`、`punctuation.sequence` |
+| `?` と `:`、フロー形式の括弧、コンマ | `punctuation.mapping`、`punctuation.bracket`、`punctuation.separator` |
+| 引用符、ブロックスカラーのヘッダー | `punctuation.string`、`punctuation.block` |
+
+スカラーの判定には読み込みと同じ `schema` と明示タグを使う。例えば `!!str 42` の本文は
+`string.plain`、`!!int "42"` の本文は `("string.double", "number.integer")` となる。
+未対応のタグ、タグと内容の不一致、JSON スキーマで解決できない平文では、元の表記に応じたタグを残す。
+
+Python の値は構築しない。重複キー、未定義のエイリアス、辞書で表現できないキーも表示できる。
+構文エラーや `max_depth` の超過では、表示範囲外でも `YAMLDecodeError` を送出する。

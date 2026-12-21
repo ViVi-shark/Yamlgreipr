@@ -1,0 +1,43 @@
+"""Verify range invariants and window equivalence on the pinned YAML corpus."""
+
+import unittest
+import warnings
+
+from yamlgreipr import HighlightSpan, YAMLDecodeError, highlight
+
+from .fixtures import load_cases
+
+
+class HighlightConformanceTests(unittest.TestCase):
+    def test_streams_and_windows(self) -> None:
+        for case in load_cases():
+            with self.subTest(case=case.id), warnings.catch_warnings(record=True):
+                source = case.source
+                if case.error:
+                    with self.assertRaises(YAMLDecodeError):
+                        highlight(source)
+                    continue
+                spans = highlight(source)
+                previous = None
+                for span in spans:
+                    gap_start = previous.end if previous is not None else 0
+                    self.assertEqual(
+                        source[gap_start : span.start].strip(" \t\r\n\ufeff"), ""
+                    )
+                    self.assertTrue(0 <= span.start < span.end <= len(source))
+                    self.assertNotRegex(source[span.start : span.end], r"[\r\n]")
+                    if previous is not None:
+                        self.assertLessEqual(previous.end, span.start)
+                        if previous.end == span.start:
+                            self.assertNotEqual(previous.tags, span.tags)
+                    previous = span
+                tail = previous.end if previous is not None else 0
+                self.assertEqual(source[tail:].strip(" \t\r\n\ufeff"), "")
+                start = len(source) // 3
+                end = len(source) - start
+                expected = tuple(
+                    HighlightSpan(max(start, s.start), min(end, s.end), s.tags)
+                    for s in spans
+                    if s.start < end and s.end > start
+                )
+                self.assertEqual(highlight(source, start=start, end=end), expected)

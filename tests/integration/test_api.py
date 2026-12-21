@@ -19,6 +19,8 @@ class DecoderTests(unittest.TestCase):
                 "loads",
                 "load_all",
                 "loads_all",
+                "highlight",
+                "HighlightSpan",
                 "YAMLDecoder",
                 "YAMLDecodeError",
                 "YAMLError",
