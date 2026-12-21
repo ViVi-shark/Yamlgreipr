@@ -79,7 +79,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 
 ### 公開名とパッケージ構成
 
-[読み込み API](api.md) の公開名 9 件、読み込み用の 4 関数と `YAMLDecoder` の引数・既定値、
+[読み込み API](api.md) の公開名 13 件、読み込み用の 4 関数と `YAMLDecoder` の引数・既定値、
 `decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
 [公開 API のテスト](../tests/integration/test_api.py) で確認する。
 `read()` だけを持つオブジェクトの例も含め、実行時のテストと mypy の両方を通す。
@@ -105,12 +105,16 @@ mypy の `--python-executable` にインストール先の Python を指定し�
 ## ハイライトの検証
 
 ```sh
-uv run --locked python -m unittest tests.integration.test_highlight tests.conformance.test_highlight
+uv run --locked python -m unittest tests.integration.test_highlight tests.integration.test_analysis tests.conformance.test_highlight
 ```
 
 3 スキーマでの型判定、複合キーの入れ子、引用符とエスケープ、原文位置、引数の検査を行う。
 固定データの正常系では範囲の順序、重複、改行の除外、隣接範囲の結合を調べ、
 表示範囲を指定した結果を全文から切り出した結果と比較する。異常系では構文エラーを確認する。
+
+`analyze` は構文解析の回数とノードごとの型判定回数を検査し、固定データ全件について
+`loads` の値または例外、成功時には `highlight` の範囲と照合する。
+JSON の項目と整形、UTF-8・UTF-16 の座標、BOM や絵文字を含む原文の変換も検査する。
 
 ## 代表的な受け入れケース
 

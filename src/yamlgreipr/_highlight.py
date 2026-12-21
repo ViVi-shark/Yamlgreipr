@@ -1,10 +1,12 @@
 """Editor-neutral highlights in original source coordinates."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from typing import Literal
 
 from ._decoder.captures import Capture, Detail, Recorder
-from ._decoder.events import Scalar
+from ._decoder.decoder import decode_document, loads
+from ._decoder.events import NodeStart, Scalar
 from ._decoder.parser import parse, validate_depth
 from ._decoder.resolver import Resolver
 from ._decoder.syntax import ScalarStyle
@@ -33,6 +35,14 @@ class HighlightSpan:
             raise TypeError("Expected a tuple of tag names")
         if not self.tags or "" in self.tags or len(set(self.tags)) != len(self.tags):
             raise ValueError("Expected distinct, nonempty tag names")
+
+
+@dataclass(frozen=True, slots=True)
+class Analysis:
+    """The decoded Python value and highlights from the same parse."""
+
+    document: object
+    highlights: tuple[HighlightSpan, ...]
 
 
 _SYNTAX = {
@@ -67,37 +77,37 @@ _TYPES = {
 }
 
 
-def _scalar_type(event: Scalar, resolve: Resolver) -> str | None:
-    """Keep the original spelling when a scalar cannot be constructed."""
-    try:
-        return _TYPES.get(resolve(event))
-    except YAMLDecodeError as error:
-        if error.code not in ("unknown_tag", "invalid_tag", "unresolved_tag"):
-            raise
-        return None
+class _HighlightResolver:
+    """Share the decoder's tag decisions with the recorded scalar body lines."""
 
+    def __init__(self, schema: Schema, recorder: Recorder) -> None:
+        self._resolve = Resolver(schema)
+        self._captures = recorder.captures
+        self._cursor = 0
+        self.types: dict[int, str] = {}
 
-def _collect(
-    source: str, schema: Schema, max_depth: int | None, start: int, end: int
-) -> tuple[list[Capture], dict[int, str]]:
-    resolve = Resolver(schema)
-    if start == end:
-        validate_depth(max_depth)
-        return [], {}
-    recorder = Recorder(start=start, end=end)
-    types: dict[int, str] = {}
-    cursor = 0
-    for event in parse(source, max_depth=max_depth, recorder=recorder):
-        # The scanner has just finished this scalar. Its event can also span
-        # properties, comments and quotes, so annotate only its body lines.
-        if isinstance(event, Scalar) and cursor < len(recorder.captures):
-            name = _scalar_type(event, resolve)
-            if name is not None:
-                for part in recorder.captures[cursor:]:
-                    if isinstance(part.kind, ScalarStyle):
-                        types[part.start] = name
-        cursor = len(recorder.captures)
-    return recorder.captures, types
+    def __call__(self, event: NodeStart) -> tags.Tag:
+        # Advance even if resolution fails in syntax-only mode. No capture
+        # from that scalar should be attributed to the next one.
+        first = self._cursor
+        self._cursor = len(self._captures)
+        tag = self._resolve(event)
+        if isinstance(event, Scalar) and tag in _TYPES:
+            for i in range(first, self._cursor):
+                part = self._captures[i]
+                if isinstance(part.kind, ScalarStyle):
+                    self.types[part.start] = _TYPES[tag]
+        return tag
+
+    def classify(self, event: Scalar) -> None:
+        """For highlights alone, allow scalar spellings the loader rejects."""
+        if self._cursor == len(self._captures):
+            return
+        try:
+            self(event)
+        except YAMLDecodeError as error:
+            if error.code not in ("unknown_tag", "invalid_tag", "unresolved_tag"):
+                raise
 
 
 def _pieces(
@@ -140,15 +150,7 @@ def _pieces(
             yield left, part.end, names
 
 
-def highlight(
-    source: str,
-    *,
-    schema: Schema = "core",
-    max_depth: int | None = 256,
-    start: int = 0,
-    end: int | None = None,
-) -> tuple[HighlightSpan, ...]:
-    """Highlight a YAML stream in original code points, clipped to [start, end)."""
+def _window_end(source: str, start: int, end: int | None) -> int:
     if not isinstance(source, str):
         raise TypeError("Expected a YAML string")
     if end is None:
@@ -159,7 +161,12 @@ def highlight(
         raise ValueError(
             "Highlight range must satisfy 0 <= start <= end <= len(source)"
         )
-    captures, types = _collect(source, schema, max_depth, start, end)
+    return end
+
+
+def _flatten(
+    captures: list[Capture], types: dict[int, str], start: int, end: int
+) -> tuple[HighlightSpan, ...]:
     spans: list[HighlightSpan] = []
     for left, right, names in _pieces(captures, types):
         if left >= end:
@@ -171,3 +178,71 @@ def highlight(
             left = spans.pop().start
         spans.append(HighlightSpan(left, right, names))
     return tuple(spans)
+
+
+def highlight(
+    source: str,
+    *,
+    schema: Schema = "core",
+    max_depth: int | None = 256,
+    start: int = 0,
+    end: int | None = None,
+) -> tuple[HighlightSpan, ...]:
+    """Highlight a YAML stream in original code points, clipped to [start, end)."""
+    end = _window_end(source, start, end)
+    recorder = Recorder(start=start, end=end)
+    resolve = _HighlightResolver(schema, recorder)
+    if start == end:
+        validate_depth(max_depth)
+        return ()
+    for event in parse(source, max_depth=max_depth, recorder=recorder):
+        if isinstance(event, Scalar):
+            resolve.classify(event)
+    return _flatten(recorder.captures, resolve.types, start, end)
+
+
+def analyze(
+    source: str,
+    *,
+    schema: Schema = "core",
+    max_depth: int | None = 256,
+    start: int = 0,
+    end: int | None = None,
+) -> Analysis:
+    """Decode one complete document and clip only the highlights to [start, end)."""
+    end = _window_end(source, start, end)
+    if start == end:
+        return Analysis(loads(source, schema=schema, max_depth=max_depth), ())
+    validate_depth(max_depth)
+    recorder = Recorder(start=start, end=end)
+    resolve = _HighlightResolver(schema, recorder)
+    events = parse(source, max_depth=max_depth, recorder=recorder)
+    document = decode_document(events, resolve)
+    return Analysis(document, _flatten(recorder.captures, resolve.types, start, end))
+
+
+def convert_offsets(
+    source: str,
+    spans: Iterable[HighlightSpan],
+    *,
+    unit: Literal["utf-8", "utf-16"],
+) -> tuple[HighlightSpan, ...]:
+    """Convert original code points to UTF-8 bytes or UTF-16 code units."""
+    if not isinstance(source, str):
+        raise TypeError("Expected a YAML string")
+    if unit not in ("utf-8", "utf-16"):
+        raise ValueError("Expected 'utf-8' or 'utf-16'")
+    encoding, width = ("utf-8", 1) if unit == "utf-8" else ("utf-16-le", 2)
+    result: list[HighlightSpan] = []
+    cursor = offset = 0
+    for span in spans:
+        if not isinstance(span, HighlightSpan):
+            raise TypeError("Expected HighlightSpan items")
+        if span.start < cursor or span.end > len(source):
+            raise ValueError("Spans must be sorted, disjoint and within the source")
+        # Count gaps as well as styled text, encoding each character at most once.
+        left = offset + len(source[cursor : span.start].encode(encoding)) // width
+        offset = left + len(source[span.start : span.end].encode(encoding)) // width
+        result.append(HighlightSpan(left, offset, span.tags))
+        cursor = span.end
+    return tuple(result)

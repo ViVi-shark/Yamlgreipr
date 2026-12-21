@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 
 from .._schema import Schema
 from . import events as ev
-from .composer import Composer
+from .composer import Composer, TagResolver
 from .constructor import Constructor
 from .parser import parse, validate_depth
 from .reader import Readable, Source, read_method
@@ -26,6 +26,12 @@ def _single_document(events: Iterator[ev.Event]) -> Iterator[ev.Event]:
         yield event
 
 
+def decode_document(events: Iterator[ev.Event], resolve: TagResolver) -> object:
+    """Validate and construct exactly one document from an existing event stream."""
+    (doc,) = Composer(_single_document(events), resolve=resolve)
+    return Constructor(doc).construct()
+
+
 class YAMLDecoder:
     """Reuse schema and depth settings across independent decoding calls."""
 
@@ -37,8 +43,7 @@ class YAMLDecoder:
     def decode(self, s: Source) -> object:
         """Decode exactly one document, checking the entire stream."""
         events = parse(s, max_depth=self._max_depth)
-        (doc,) = Composer(_single_document(events), resolve=self._resolver)
-        return Constructor(doc).construct()
+        return decode_document(events, self._resolver)
 
     def decode_all(self, s: Source) -> Iterator[object]:
         """Snapshot mutable input now and defer decoding until iteration."""

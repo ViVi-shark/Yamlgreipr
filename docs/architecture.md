@@ -148,6 +148,13 @@ Parser はブロック形式とフロー形式の両方でマッピングのキ�
 引用内のエスケープはその行の本文より先に記録されるため、本文を処理するときに境界で分割する。
 最後に指定範囲で切り取り、同じタグ列の隣接範囲を結合する。
 
+`analyze` は `loads` と同じ `decode_document` にイベント列を渡す。Composer から呼ばれた
+`_HighlightResolver` がスカラーの型判定を本文の位置に記録し、同じタグを Composer に返す。
+原文の再解析も型の再判定も行わない。表示範囲が空なら `loads` で値だけを構築する。
+
+`highlight_json` は `highlight` の範囲だけを標準ライブラリの `json` で出力する。
+`convert_offsets` は未装飾の隙間も含めて原文を前から一度走査し、変換後の位置を累積する。
+
 ## 文書ごとのグラフ構築
 
 内部関数 [`compose`](../src/yamlgreipr/_decoder/composer.py) は `parse` と同じ入力形式と

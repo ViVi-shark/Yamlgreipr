@@ -1,6 +1,7 @@
 """Smoke tests for the installed distribution."""
 
 import ast
+import json
 import re
 import sys
 import unittest
@@ -22,14 +23,33 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(info["License-File"], "LICENSE")
         self.assertEqual(info["Description-Content-Type"], "text/markdown")
 
-    def test_readme_examples(self) -> None:
-        readme = Path(__file__).resolve().parents[1] / "README.md"
-        text = readme.read_text(encoding="utf-8")
-        examples = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
-        self.assertTrue(examples, "Missing Python examples in README.md")
-        for number, example in enumerate(examples, 1):
-            with self.subTest(example=number):
-                exec(compile(example, f"README.md example {number}", "exec"), {})
+    def test_documentation_examples(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for path in ("README.md", "docs/highlight.md"):
+            text = (root / path).read_text(encoding="utf-8")
+            examples = re.findall(r"^```python\n(.*?)^```$", text, re.M | re.S)
+            self.assertTrue(examples, f"Missing Python examples in {path}")
+            for number, example in enumerate(examples, 1):
+                with self.subTest(file=path, example=number):
+                    exec(compile(example, f"{path} example {number}", "exec"), {})
+
+    def test_highlight_json_contract(self) -> None:
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        schema = json.loads(
+            (docs / "highlight_schema.json").read_text(encoding="utf-8")
+        )
+        guide = (docs / "highlight.md").read_text(encoding="utf-8")
+        (example,) = re.findall(r"^```json\n(.*?)^```$", guide, re.M | re.S)
+        payload = json.loads(yamlgreipr.highlight_json("port: 8080"))
+        self.assertEqual(payload, json.loads(example))
+        self.assertEqual(set(payload), set(schema["required"]))
+        properties = schema["properties"]
+        for field in ("version", "offset_unit"):
+            self.assertEqual(payload[field], properties[field]["const"])
+        self.assertEqual(set(properties["spec"]["enum"]), {"core", "json", "failsafe"})
+        fields = properties["spans"]["items"]["required"]
+        for span in payload["spans"]:
+            self.assertEqual(set(span), set(fields))
 
     def test_no_runtime_dependencies(self) -> None:
         self.assertFalse(requires("yamlgreipr"))
@@ -40,7 +60,8 @@ class PackageTests(unittest.TestCase):
     def test_dependency_boundaries(self) -> None:
         # Resolve static imports without importing the modules under test again.
         allowed = {
-            "__init__": {"_decoder", "_highlight", "errors"},
+            "__init__": {"_decoder", "_highlight", "_highlight_json", "errors"},
+            "_highlight_json": {"_highlight", "_schema"},
             "_highlight": {"_decoder", "_model", "_schema", "errors"},
             "_decoder": {"_decoder", "_model", "_schema", "errors"},
             "_schema": {"_schema", "_model"},
