@@ -79,6 +79,23 @@ else:
 - 入力全体をメモリに保持します。入力サイズは必要に応じて呼び出し側で制限してください。
   `max_depth` の既定値は 256 です。エイリアスによる循環参照もあり得ます。
 
+## シンタックスハイライト
+
+`highlight` は YAML 原文の構文範囲とタグを返します。配色は利用側で指定できます。
+
+```python
+from yamlgreipr import highlight
+
+source = "port: 8080 # HTTP"
+spans = highlight(source)
+assert spans[0].tags == ("mapping.key", "string.plain")
+assert source[spans[2].start : spans[2].end] == "8080"
+assert spans[2].tags == ("number.integer",)
+```
+
+複数文書をまとめて解析でき、`start` と `end` で表示範囲を指定できます。
+[タグ一覧と座標の仕様](docs/api.md#シンタックスハイライト)を参照してください。
+
 ## 関連資料
 
 | 利用者向け | 内容 |

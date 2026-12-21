@@ -79,7 +79,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 
 ### 公開名とパッケージ構成
 
-[読み込み API](api.md) の公開名 7 件、4 関数と `YAMLDecoder` の引数・既定値、
+[読み込み API](api.md) の公開名 9 件、読み込み用の 4 関数と `YAMLDecoder` の引数・既定値、
 `decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
 [公開 API のテスト](../tests/integration/test_api.py) で確認する。
 `read()` だけを持つオブジェクトの例も含め、実行時のテストと mypy の両方を通す。
@@ -101,6 +101,16 @@ uv build --no-sources
 [README](../README.md) の Python コードブロックは、それぞれ独立した名前空間で実行する。
 mypy の `--python-executable` にインストール先の Python を指定し、利用者側から型情報を参照できることも確認する。
 配布物の検査と公開先の設定は[リリース手順](releasing.md)を参照。
+
+## ハイライトの検証
+
+```sh
+uv run --locked python -m unittest tests.integration.test_highlight tests.conformance.test_highlight
+```
+
+3 スキーマでの型判定、複合キーの入れ子、引用符とエスケープ、原文位置、引数の検査を行う。
+固定データの正常系では範囲の順序、重複、改行の除外、隣接範囲の結合を調べ、
+表示範囲を指定した結果を全文から切り出した結果と比較する。異常系では構文エラーを確認する。
 
 ## 代表的な受け入れケース
 
