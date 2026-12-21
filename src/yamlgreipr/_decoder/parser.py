@@ -9,6 +9,7 @@ from typing import TypeAlias, Union
 
 from .._model.tags import Tag
 from . import events as ev
+from .captures import Recorder
 from .directives import Directives
 from .positions import Mark, Span
 from .reader import Reader
@@ -41,10 +42,13 @@ def validate_depth(max_depth: int | None) -> None:
 
 
 def parse(
-    source: str | bytes | bytearray, *, max_depth: int | None = 256
+    source: str | bytes | bytearray,
+    *,
+    max_depth: int | None = 256,
+    recorder: Recorder | None = None,
 ) -> Iterator[ev.Event]:
     """Parse a stream into events without resolving scalar types or aliases."""
-    return iter(Parser(Scanner(Reader(source)), max_depth=max_depth))
+    return iter(Parser(Scanner(Reader(source), recorder=recorder), max_depth=max_depth))
 
 
 class Parser:
@@ -239,7 +243,12 @@ class Parser:
             if explicit:
                 s.symbol("?")
                 self.gap = s.separate()
+                recorder = s.recorder
+                if recorder is not None:
+                    key_start = s.mark.pos
                 yield self._block(indent, compact=True, indentless=True)
+                if recorder is not None:
+                    recorder.key(key_start)
                 if s.column != indent or not s.indicator(":"):
                     yield self._empty()
                     continue
@@ -257,6 +266,8 @@ class Parser:
                     or not s.indicator(":")
                 ):
                     raise s.mark.error("Expected ':' after implicit key", "syntax")
+                if s.recorder is not None:
+                    s.recorder.key(start.pos)
             s.symbol(":")
             self.gap = s.separate()
             yield self._block(indent, compact=explicit, indentless=True)
@@ -366,6 +377,8 @@ class Parser:
             props = self._inline_properties(parent, context)
             adjacent = r.peek() in ('"', "'", "[", "{")
             yield self._inline(parent, context, props)
+            if s.recorder is not None:
+                s.recorder.key(start.pos)
             self._flow_gap(parent)
         if r.peek() != ":":
             if short and not explicit:

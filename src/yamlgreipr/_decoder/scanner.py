@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from . import scalars
+from .captures import Recorder
 from .positions import Mark, Span
 from .reader import Reader
 from .scalars import FLOW, SEPARATION, SPACE, marker
@@ -37,8 +38,9 @@ class Gap:
 class Scanner:
     """Consume lexical units on demand using the parser's current context."""
 
-    def __init__(self, reader: Reader) -> None:
+    def __init__(self, reader: Reader, *, recorder: Recorder | None = None) -> None:
         self.reader = reader
+        self.recorder = recorder
 
     @property
     def mark(self) -> Mark:
@@ -65,7 +67,10 @@ class Scanner:
             raise start.error(f"Expected '{spelling}'", "syntax")
         for _ in spelling:
             self.reader.read()
-        return Token(_SYMBOLS[spelling], Span(start, self.mark), spelling)
+        token = Token(_SYMBOLS[spelling], Span(start, self.mark), spelling)
+        if self.recorder is not None:
+            self.recorder.add(token.kind, start.pos, token.span.end.pos)
+        return token
 
     def separate(self, *, inline: bool = False) -> Gap:
         """Skip separation and comment lines [63–81], stopping before content."""
@@ -84,8 +89,7 @@ class Scanner:
             if r.peek() == "#":
                 if not (spaces or tab or newline):
                     raise self.mark.error("Missing space before comment", "syntax")
-                while r.peek() not in ("", "\n"):
-                    r.read()
+                scalars.comment(r, self.recorder)
             if r.peek() != "\n":
                 break
             r.read()
@@ -100,12 +104,12 @@ class Scanner:
             if r.peek() == "#" and chars and chars[-1] in SPACE:
                 break
             chars.append(r.read())
+        value = "".join(chars).rstrip(" \t")
+        if self.recorder is not None:
+            self.recorder.add(TokenKind.DIRECTIVE, start.pos, start.pos + len(value))
         if r.peek() == "#":
-            while r.peek() not in ("", "\n"):
-                r.read()
-        return Token(
-            TokenKind.DIRECTIVE, Span(start, self.mark), "".join(chars).rstrip(" \t")
-        )
+            scalars.comment(r, self.recorder)
+        return Token(TokenKind.DIRECTIVE, Span(start, self.mark), value)
 
     def property_token(self, *, flow: bool) -> Token:
         r = self.reader
@@ -125,7 +129,10 @@ class Scanner:
             raise start.error("Missing anchor name", "syntax")
         if r.peek() not in SEPARATION and not (flow and r.peek() in (",", "]", "}")):
             raise self.mark.error("Expected separation after property", "syntax")
-        return Token(_PROPERTIES[sigil], Span(start, self.mark), "".join(chars))
+        token = Token(_PROPERTIES[sigil], Span(start, self.mark), "".join(chars))
+        if self.recorder is not None:
+            self.recorder.add(token.kind, start.pos, token.span.end.pos)
+        return token
 
     def scalar(self, parent: int, context: Context) -> Token:
         r = self.reader
@@ -133,10 +140,10 @@ class Scanner:
         first = r.peek()
         if first in ("'", '"'):
             style = ScalarStyle(first)
-            value = scalars.quoted(r, parent + 1)
+            value = scalars.quoted(r, parent + 1, self.recorder)
         elif first in ("|", ">") and context in (Context.BLOCK_IN, Context.BLOCK_OUT):
             style = ScalarStyle(first)
-            value = scalars.block(r, parent)
+            value = scalars.block(r, parent, self.recorder)
         else:
             style = ScalarStyle.PLAIN
             value = scalars.plain(
@@ -144,6 +151,7 @@ class Scanner:
                 parent + 1,
                 flow=context in (Context.FLOW_IN, Context.FLOW_KEY),
                 key=context in (Context.BLOCK_KEY, Context.FLOW_KEY),
+                recorder=self.recorder,
             )
         return Token(TokenKind.SCALAR, Span(start, self.mark), value, style)
 

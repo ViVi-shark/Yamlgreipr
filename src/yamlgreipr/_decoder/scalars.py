@@ -2,8 +2,9 @@
 
 from string import hexdigits
 
+from .captures import Detail, Recorder
 from .reader import Reader
-from .syntax import Chomping
+from .syntax import Chomping, ScalarStyle
 
 SPACE = (" ", "\t")
 SEPARATION = ("", " ", "\t", "\n")
@@ -28,6 +29,16 @@ ESCAPES = {
     "L": "\u2028",
     "P": "\u2029",
 }
+
+
+def comment(r: Reader, recorder: Recorder | None) -> None:
+    """Consume a comment, leaving its line break to the caller."""
+    if recorder is not None:
+        start = r.mark.pos
+    while r.peek() not in ("", "\n"):
+        r.read()
+    if recorder is not None:
+        recorder.add(Detail.COMMENT, start, r.mark.pos)
 
 
 def marker(r: Reader, offset: int = 0) -> bool:
@@ -93,9 +104,13 @@ def _fold(breaks: int) -> str:
     return " " if breaks == 1 else "\n" * (breaks - 1)
 
 
-def quoted(r: Reader, indent: int) -> str:
+def quoted(r: Reader, indent: int, recorder: Recorder | None = None) -> str:
     """Scan single or double quotes [107–125], preserving escaped spaces."""
     quote = r.read()
+    if recorder is not None:
+        style = ScalarStyle(quote)
+        line_start = r.mark.pos
+        recorder.add(Detail.QUOTE, line_start - 1, line_start)
     out: list[str] = []
     while not r.eof:
         c = r.peek()
@@ -103,7 +118,14 @@ def quoted(r: Reader, indent: int) -> str:
             r.read()
             if quote == "'" and r.peek() == "'":
                 out.append(r.read())
+                if recorder is not None:
+                    end = r.mark.pos
+                    recorder.add(Detail.ESCAPE, end - 2, end)
                 continue
+            if recorder is not None:
+                end = r.mark.pos
+                recorder.add(style, line_start, end - 1)
+                recorder.add(Detail.QUOTE, end - 1, end)
             return "".join(out)
         if c in SPACE:
             whitespace_start = len(out)
@@ -116,17 +138,27 @@ def quoted(r: Reader, indent: int) -> str:
             continue
         escaped = quote == '"' and c == "\\"
         if escaped:
+            if recorder is not None:
+                escape_start = r.mark.pos
             r.read()
-            if r.peek() != "\n":
+            continued = r.peek() == "\n"
+            if not continued:
                 out.append(_escape(r))
+            if recorder is not None:
+                recorder.add(Detail.ESCAPE, escape_start, r.mark.pos)
+            if not continued:
                 continue
         if r.peek() == "\n":
             continuation = _continuation(r, 0, indent, quoted=True)
             if continuation is None:
                 raise r.mark.error("Invalid quoted scalar continuation", "syntax")
             count, breaks = continuation
+            if recorder is not None:
+                recorder.add(style, line_start, r.mark.pos)
             for _ in range(count):
                 r.read()
+            if recorder is not None:
+                line_start = r.mark.pos
             out.append("\n" * (breaks - 1) if escaped else _fold(breaks))
         else:
             out.append(r.read(quoted=True))
@@ -141,7 +173,9 @@ def _plain_end(r: Reader, i: int, flow: bool) -> bool:
     return c == ":" and (following in SEPARATION or flow and following in FLOW)
 
 
-def plain(r: Reader, indent: int, *, flow: bool, key: bool) -> str:
+def plain(
+    r: Reader, indent: int, *, flow: bool, key: bool, recorder: Recorder | None = None
+) -> str:
     """Read a plain scalar [126–135]. Spaces belong only between its words."""
     first = r.peek()
     if (
@@ -153,6 +187,12 @@ def plain(r: Reader, indent: int, *, flow: bool, key: bool) -> str:
         r.peek(1) in SEPARATION or flow and r.peek(1) in FLOW
     ):
         raise r.mark.error("Unexpected indicator", "syntax")
+    # An invalid implicit key may start at a break after its properties.
+    # Leave the existing diagnosis to the parser and skip the unconfirmed text.
+    if first == "\n":
+        recorder = None
+    if recorder is not None:
+        line_start = r.mark.pos
     out = [r.read()]
     while not _plain_end(r, 0, flow):
         if r.peek() not in SEPARATION:
@@ -172,14 +212,22 @@ def plain(r: Reader, indent: int, *, flow: bool, key: bool) -> str:
         if r.peek(count) == "#" or _plain_end(r, count, flow):
             break
         out.append(_fold(breaks) if breaks else r.prefix(count))
+        if recorder is not None and breaks:
+            recorder.add(ScalarStyle.PLAIN, line_start, r.mark.pos)
         for _ in range(count):
             r.read()
+        if recorder is not None and breaks:
+            line_start = r.mark.pos
+    if recorder is not None:
+        recorder.add(ScalarStyle.PLAIN, line_start, r.mark.pos)
     return "".join(out)
 
 
-def _header(r: Reader) -> tuple[Chomping, int | None]:
+def _header(r: Reader, recorder: Recorder | None) -> tuple[Chomping, int | None]:
     """Block scalar header [162–164]. Either indicator may come first."""
     chomp = Chomping.CLIP
+    if recorder is not None:
+        start = r.mark.pos - 1
     width = None
     for _ in range(2):
         c = r.peek()
@@ -191,21 +239,22 @@ def _header(r: Reader) -> tuple[Chomping, int | None]:
             break
     if r.peek() not in SEPARATION:
         raise r.mark.error("Invalid block scalar header", "syntax")
+    if recorder is not None:
+        recorder.add(Detail.BLOCK_HEADER, start, r.mark.pos)
     while r.peek() in SPACE:
         r.read()
     if r.peek() == "#":
-        while r.peek() not in ("", "\n"):
-            r.read()
+        comment(r, recorder)
     if r.peek() not in ("", "\n"):
         raise r.mark.error("Expected end of block scalar header", "syntax")
     r.read()
     return chomp, width
 
 
-def block(r: Reader, parent: int) -> str:
+def block(r: Reader, parent: int, recorder: Recorder | None = None) -> str:
     """Read literal or folded lines [165–182], leaving dedented input unread."""
     folded = r.read() == ">"
-    chomp, width = _header(r)
+    chomp, width = _header(r, recorder)
     indent = max(parent, 0) + width if width else None
     leading = 0
     breaks = 0
@@ -244,8 +293,13 @@ def block(r: Reader, parent: int) -> str:
         else:
             out.append("\n" * breaks)
         previous_spaced = spaced
+        if recorder is not None:
+            line_start = r.mark.pos
         while r.peek() not in ("", "\n"):
             out.append(r.read())
+        if recorder is not None:
+            style = ScalarStyle.FOLDED if folded else ScalarStyle.LITERAL
+            recorder.add(style, line_start, r.mark.pos)
         breaks = int(r.read() == "\n")
     if chomp == Chomping.KEEP:
         out.append("\n" * breaks)

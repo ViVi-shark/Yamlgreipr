@@ -41,6 +41,7 @@ class PackageTests(unittest.TestCase):
         # Resolve static imports without importing the modules under test again.
         allowed = {
             "__init__": {"_decoder", "errors"},
+            "_highlight": set(),
             "_decoder": {"_decoder", "_model", "_schema", "errors"},
             "_schema": {"_schema", "_model"},
             "_model": {"_model"},
