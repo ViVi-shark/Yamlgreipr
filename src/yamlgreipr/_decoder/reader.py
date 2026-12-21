@@ -102,6 +102,24 @@ class Reader:
             raise ValueError("Negative prefix length")
         return self._text[self._index : self._index + length]
 
+    def resume_line(self, first_line: int) -> bool:
+        """Find a fresh physical line after a syntax error in a text buffer."""
+        assert self._encoding is None
+        # The parser may have read a sibling's indentation in a flow gap,
+        # or folded its key into a plain scalar before stopping at the colon.
+        width = self._column - 1
+        if self._line > first_line and (
+            self.peek() == ":"
+            or not self._text[self._index - width : self._index].strip(" \t")
+        ):
+            self._index -= width
+            self._pos -= width
+            self._column = 1
+        else:
+            while not self.eof and self.read(quoted=True) != "\n":
+                pass
+        return not self.eof
+
     def has_legacy_break(self, start: Mark) -> bool:
         """Check consumed source, excluding any escapes decoded by the scanner."""
         return any(

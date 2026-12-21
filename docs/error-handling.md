@@ -4,6 +4,10 @@
 を捕捉する。呼び出し方の誤りやファイル自体の障害とは分けて扱える。
 エラーの種類は `code`、入力位置は `lineno` と `colno` で確認できる。
 
+`highlight` と `highlight_json` は、編集中の表示のために構文エラーから復帰する。
+[ハイライトの利用ガイド](highlight.md#編集途中の-yaml-を表示する)を参照。
+以下では `analyze` を含む読み込み時の例外を説明する。
+
 ## 公開例外
 
 `YAMLError` は `Exception` を継承する。`YAMLDecodeError` は `YAMLError` と

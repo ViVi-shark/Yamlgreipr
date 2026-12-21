@@ -2,6 +2,7 @@
 
 from string import hexdigits
 
+from ..errors import YAMLDecodeError
 from .captures import Detail, Recorder
 from .reader import Reader
 from .syntax import Chomping, ScalarStyle
@@ -143,18 +144,23 @@ def quoted(r: Reader, indent: int, recorder: Recorder | None = None) -> str:
             r.read()
             continued = r.peek() == "\n"
             if not continued:
-                out.append(_escape(r))
+                try:
+                    out.append(_escape(r))
+                except YAMLDecodeError:
+                    if recorder is not None:
+                        recorder.add(style, line_start, escape_start)
+                    raise
             if recorder is not None:
                 recorder.add(Detail.ESCAPE, escape_start, r.mark.pos)
             if not continued:
                 continue
         if r.peek() == "\n":
+            if recorder is not None:
+                recorder.add(style, line_start, r.mark.pos)
             continuation = _continuation(r, 0, indent, quoted=True)
             if continuation is None:
                 raise r.mark.error("Invalid quoted scalar continuation", "syntax")
             count, breaks = continuation
-            if recorder is not None:
-                recorder.add(style, line_start, r.mark.pos)
             for _ in range(count):
                 r.read()
             if recorder is not None:
@@ -162,6 +168,8 @@ def quoted(r: Reader, indent: int, recorder: Recorder | None = None) -> str:
             out.append("\n" * (breaks - 1) if escaped else _fold(breaks))
         else:
             out.append(r.read(quoted=True))
+    if recorder is not None:
+        recorder.add(style, line_start, r.mark.pos)
     raise r.mark.error("Unterminated quoted scalar", "syntax")
 
 
