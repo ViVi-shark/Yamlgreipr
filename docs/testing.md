@@ -79,7 +79,7 @@ uv run --locked python -m unittest tests.unit.test_constructor tests.integration
 
 ### 公開名とパッケージ構成
 
-[読み込み API](api.md) の公開名 13 件、読み込み用の 4 関数と `YAMLDecoder` の引数・既定値、
+[読み込み API](api.md) の公開名 14 件、読み込み用の 4 関数と `YAMLDecoder` の引数・既定値、
 `decode` と `decode_all` の呼び出し方、戻り値の型、例外の継承関係を
 [公開 API のテスト](../tests/integration/test_api.py) で確認する。
 `read()` だけを持つオブジェクトの例も含め、実行時のテストと mypy の両方を通す。
@@ -105,7 +105,7 @@ mypy の `--python-executable` にインストール先の Python を指定し�
 ## ハイライトの検証
 
 ```sh
-uv run --locked python -m unittest tests.integration.test_highlight tests.integration.test_analysis tests.integration.test_recovery tests.conformance.test_highlight
+uv run --locked python -m unittest tests.integration.test_highlight tests.integration.test_analysis tests.integration.test_recovery tests.integration.test_session tests.conformance.test_highlight
 ```
 
 3 スキーマでの型判定、複合キーの入れ子、引用符とエスケープ、原文位置、引数の検査を行う。
@@ -117,6 +117,11 @@ uv run --locked python -m unittest tests.integration.test_highlight tests.integr
 `analyze` は構文解析の回数とノードごとの型判定回数を検査し、固定データ全件について
 `loads` の値または例外、成功時には `highlight` の範囲と照合する。
 JSON の項目と整形、UTF-8・UTF-16 の座標、BOM や絵文字を含む原文の変換も検査する。
+
+`HighlightSession` では固定データ全件を 2 文書の間に挿入してから置き換え、
+編集ごとに全文と表示範囲の両方で `highlight` の結果と照合する。3 スキーマでのインデント変更、
+複数行スカラー、構文エラーの修正、文書境界の変更も検査する。
+上位の項目を 1 件編集したときは Scanner が読み取るスカラー数を数え、前後の再利用を確認する。
 
 ## 代表的な受け入れケース
 
@@ -279,3 +284,24 @@ CPython 3.12.16、Linux x86_64 での測定例を示す。各行は 5,000 件の
 
 表示範囲を絞ると保存する範囲の数は減る。構文を判断するために入力全体を読むので、
 処理時間は必ずしも短くならない。長いスカラーでは本文を復元するためのメモリも必要になる。
+
+### エディターでの反復編集
+
+```sh
+uv run --locked python -m tests.benchmark --session --size 2500 --repeat 5
+```
+
+マッピング中央の値を 2 通りの文字列で交互に置き換え、毎回全文のハイライトを取得する。
+比較用に通常の `highlight`、セッションの初回、原文を変更せず末尾 512 コードポイントを
+再表示した場合も測定する。CPython 3.12.16、Linux x86_64 での 5,000 件の測定例を示す。
+
+| 操作 | 中央値 ms | 追加割り当てのピーク KiB |
+|---|---:|---:|
+| `fresh` 通常の全文解析 | 496.679 | 4,181.1 |
+| `cold` セッションの初回 | 685.637 | 4,481.3 |
+| `window` 変更なしの再表示 | 0.068 | 3.0 |
+| `replace` 同じ文字数の値に置換 | 3.363 | 616.4 |
+| `resize` 異なる文字数の値に置換 | 15.955 | 1,224.5 |
+
+初回には全文の範囲と再開位置を記録する。再表示と置換のメモリ測定には、すでに保持している
+前回分を含まない。文字数が変わる置換では、後続の範囲の座標の更新にも時間とメモリを使う。

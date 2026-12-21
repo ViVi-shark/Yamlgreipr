@@ -8,7 +8,7 @@ import time
 import tracemalloc
 from collections.abc import Callable, Iterator
 
-from yamlgreipr import highlight, loads_all
+from yamlgreipr import HighlightSession, highlight, loads_all
 
 
 def workloads(size: int) -> Iterator[tuple[str, str]]:
@@ -56,11 +56,48 @@ def measure(
     return statistics.median(times) / 1e6, peak / 1024
 
 
+def alternating(other: str) -> Callable[[str], object]:
+    """Change the same entry on each call, including the allocation sample."""
+    session = HighlightSession()
+    session.highlight(other)
+    edited = False
+
+    def update(source: str) -> object:
+        nonlocal edited
+        edited = not edited
+        return session.highlight(source if edited else other)
+
+    return update
+
+
+def session_benchmark(size: int, repeat: int) -> None:
+    lines = [f"key{i}: {i}\n" for i in range(size)]
+    source = "".join(lines)
+    index = size // 2
+    lines[index] = f"key{index}: {index ^ 1}\n"
+    same_length = "".join(lines)
+    lines[index] = f"key{index}: edited value\n"
+    longer = "".join(lines)
+    session = HighlightSession()
+    operations: list[tuple[str, Callable[[str], object]]] = [
+        ("fresh", highlight),
+        ("cold", lambda s: HighlightSession().highlight(s)),
+        ("window", lambda s: session.highlight(s, start=max(0, len(s) - 512))),
+        ("replace", alternating(same_length)),
+        ("resize", alternating(longer)),
+    ]
+    for name, operation in operations:
+        elapsed, peak = measure(source, repeat, operation)
+        print(f"{name},{size},{len(source)},{elapsed:.3f},{peak:.1f}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=1000)
     parser.add_argument("--repeat", type=int, default=5)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--session", action="store_true", help="Measure editor updates")
+    mode.add_argument(
         "--highlight",
         action="store_true",
         help="Measure full and windowed highlighting",
@@ -76,6 +113,9 @@ def main() -> None:
     )
     print("workload,size,characters,median_ms,peak_KiB")
     for size in (args.size, 2 * args.size):
+        if args.session:
+            session_benchmark(size, args.repeat)
+            continue
         cases = highlight_workloads(size) if args.highlight else workloads(size)
         operations: list[tuple[str, Callable[[str], object]]] = [("", consume)]
         if args.highlight:

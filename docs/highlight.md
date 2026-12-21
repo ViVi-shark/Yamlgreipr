@@ -6,6 +6,7 @@ Yamlgreipr は配色を利用側で選べるように、YAML 原文のどこに�
 | 関数 | 戻り値 | 文書数 |
 |---|---|---|
 | `highlight(source, *, schema="core", max_depth=256, start=0, end=None)` | `HighlightSpan` のタプル | 0 件以上 |
+| `session.highlight(source, *, start=0, end=None)` | `HighlightSpan` のタプル | 0 件以上 |
 | `analyze(source, *, schema="core", max_depth=256, start=0, end=None)` | `Analysis` | 1 件 |
 | `highlight_json(source, *, schema="core", max_depth=256, indent=None, start=0, end=None)` | JSON 文字列 | 0 件以上 |
 | `convert_offsets(source, spans, *, unit)` | 変換後の `HighlightSpan` のタプル | 原文の範囲を変換 |
@@ -30,6 +31,39 @@ assert result.highlights[0].tags == ("number.integer",)
 `loads` と同じ [`YAMLDecodeError`](error-handling.md) が発生する。
 `highlight` と `highlight_json` は値を構築せず、重複キー、未定義のエイリアス、
 Python の辞書で表現できないキーも表示できる。
+
+## エディターで前回の結果を再利用する
+
+`HighlightSession(*, schema="core", max_depth=256)` をバッファごとに 1 つ作成する。
+`session.highlight` には毎回、編集後の全文を `str` で渡す。変更位置の計算は不要である。
+返り値は同じ設定と表示範囲での `highlight` と等しく、座標は常に現在の原文の先頭を基準にする。
+
+```python
+from yamlgreipr import HighlightSession, highlight
+
+session = HighlightSession(schema="core")
+source = "host: localhost\nport: 80\nenabled: true\n"
+session.highlight(source)
+
+source = source.replace("80", "8080")
+start = source.index("enabled")
+visible = session.highlight(source, start=start)
+assert visible == highlight(source, start=start)
+assert visible[0].start == start
+assert session.highlight(source, end=4) == highlight(source, end=4)
+session.clear()
+```
+
+- 最初の呼び出しでは、表示範囲が狭くても原文全体のハイライトを保持する。
+  原文が同じならスクロールの際に必要な範囲だけを切り出せる。
+- 編集時は最上位のブロック形式の項目や `---` を境に、前後の変更されていない範囲を再利用する。
+  インデントや引用符を変更して境界が変わると、後続の解析が末尾まで続く場合がある。
+  構文エラーから復帰した結果は同じ原文の表示にだけ使い、次の編集では先頭から解析する。
+- 行頭に `%` がある場合や先頭以外に BOM がある場合は、ディレクティブの作用範囲と警告を
+  保つために毎回 `highlight` を呼ぶ。この場合、結果を保持しない。
+- 保持するのは直前の 1 版だけである。`clear()` は原文と解析結果を解放し、設定を維持する。
+  空の範囲を指定した場合も保持内容を破棄して `()` を返す。
+  1 回だけ狭い範囲を表示するときは、`highlight` の範囲指定で保持メモリを抑えられる。
 
 ## 編集途中の YAML を表示する
 

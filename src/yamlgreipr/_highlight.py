@@ -1,6 +1,6 @@
 """Editor-neutral highlights in original source coordinates."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -203,18 +203,35 @@ def highlight(
     if start == end:
         validate_depth(max_depth)
         return ()
+    _scan(source, recorder, resolve, max_depth)
+    return _flatten(recorder.captures, resolve.types, start, end)
+
+
+def _scan(
+    source: str,
+    recorder: Recorder,
+    resolve: _HighlightResolver,
+    max_depth: int | None,
+    *,
+    checkpoint: Callable[[int, TokenKind], None] | None = None,
+    recover: bool = True,
+) -> bool:
+    """Classify scalars and report whether the stream needed syntax recovery."""
+    recovered = False
     reader = Reader(source)
     scanner = Scanner(reader, recorder=recorder)
     while True:
         first_line = reader.mark.lineno
         try:
-            for event in Parser(scanner, max_depth=max_depth):
+            for event in Parser(scanner, max_depth=max_depth, checkpoint=checkpoint):
                 if isinstance(event, Scalar):
                     resolve.classify(event)
             break
         except YAMLDecodeError as error:
-            if error.code != "syntax":
+            if not recover or error.code != "syntax":
                 raise
+        recovered = True
+        checkpoint = None  # A recovered fragment may have lost its parent context.
         # Start a fresh grammar stack on a strictly later line. The shared
         # reader keeps absolute offsets without copying the unparsed suffix.
         if not reader.resume_line(first_line):
@@ -222,7 +239,7 @@ def highlight(
         pos = reader.mark.pos
         recorder.restart(pos)
         resolve.restart(pos)
-    return _flatten(recorder.captures, resolve.types, start, end)
+    return recovered
 
 
 def analyze(

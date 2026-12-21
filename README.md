@@ -100,6 +100,19 @@ assert spans[2].tags == ("number.integer",)
 `convert_offsets` で UTF-8・UTF-16 の座標に変換できます。
 編集中の YAML に構文エラーがあっても、`highlight` と `highlight_json` は認識できた範囲を返します。
 文書を検証する場合は `analyze` または読み込み API を使ってください。
+同じ原文を繰り返し編集する場合は、バッファごとに `HighlightSession` を作成すると、
+変更のない部分のハイライトを再利用できます。
+
+```python
+from yamlgreipr import HighlightSession
+
+session = HighlightSession()
+session.highlight("port: 80\nenabled: true")
+spans = session.highlight("port: 8080\nenabled: true", start=6, end=10)
+assert spans[0].tags == ("number.integer",)
+session.clear()
+```
+
 [使い方とタグ一覧](docs/highlight.md)・[JSON Schema](docs/highlight_schema.json)を参照してください。
 
 ## 関連資料
