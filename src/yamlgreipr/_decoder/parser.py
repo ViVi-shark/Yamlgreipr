@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TypeAlias, Union
 
@@ -54,7 +54,14 @@ def parse(
 class Parser:
     """Drive one scanner and yield events as productions finish."""
 
-    def __init__(self, scanner: Scanner, *, max_depth: int | None = 256) -> None:
+    def __init__(
+        self,
+        scanner: Scanner,
+        *,
+        max_depth: int | None = 256,
+        checkpoint: Callable[[int, TokenKind], None] | None = None,
+    ) -> None:
+        self._checkpoint = checkpoint
         validate_depth(max_depth)
         self.scanner = scanner
         self.reader = scanner.reader
@@ -65,20 +72,20 @@ class Parser:
     def __iter__(self) -> Iterator[ev.Event]:
         # A production yields another iterator to invoke a child without recursion.
         stack = [self._stream()]
-        depth = 0
+        self._depth = 0
         while stack:
             step = next(stack[-1], None)
             if step is None:
                 stack.pop()
             elif isinstance(step, ev.Event):
                 if isinstance(step, (ev.SequenceStart, ev.MappingStart)):
-                    depth += 1
-                    if self.max_depth is not None and depth > self.max_depth:
+                    self._depth += 1
+                    if self.max_depth is not None and self._depth > self.max_depth:
                         raise step.span.start.error(
                             "Maximum depth exceeded", "depth_limit"
                         )
                 elif isinstance(step, (ev.SequenceEnd, ev.MappingEnd)):
-                    depth -= 1
+                    self._depth -= 1
                 yield step
             else:
                 stack.append(step)
@@ -126,6 +133,8 @@ class Parser:
                 self.gap = s.separate()
             explicit = s.boundary and r.peek() == "-"
             if explicit:
+                if self._checkpoint is not None:
+                    self._checkpoint(s.mark.pos, TokenKind.DOCUMENT_START)
                 s.symbol("---")
             elif directed or not bare:
                 raise s.mark.error("Expected document start marker", "syntax")
@@ -221,6 +230,8 @@ class Parser:
         while not s.boundary and s.column == indent and s.indicator("-"):
             if self.gap.tab:
                 raise s.mark.error("Tab before sequence entry", "syntax")
+            if self._checkpoint is not None and self._depth == 1 and indent == 0:
+                self._checkpoint(s.mark.pos, TokenKind.BLOCK_SEQUENCE_START)
             s.symbol("-")
             self.gap = s.separate()
             yield self._block(indent, compact=True)
@@ -239,6 +250,8 @@ class Parser:
         while not s.boundary and s.column == indent and not s.indicator("-"):
             if self.gap.tab:
                 raise s.mark.error("Tab before mapping entry", "syntax")
+            if self._checkpoint is not None and self._depth == 1 and indent == 0:
+                self._checkpoint(s.mark.pos, TokenKind.BLOCK_MAPPING_START)
             explicit = s.indicator("?")
             if explicit:
                 s.symbol("?")

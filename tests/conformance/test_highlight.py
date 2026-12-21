@@ -3,7 +3,14 @@
 import unittest
 import warnings
 
-from yamlgreipr import HighlightSpan, YAMLDecodeError, analyze, highlight, loads
+from yamlgreipr import (
+    HighlightSession,
+    HighlightSpan,
+    YAMLDecodeError,
+    analyze,
+    highlight,
+    loads,
+)
 
 from .fixtures import load_cases
 from .runner import same_value
@@ -40,6 +47,18 @@ class HighlightConformanceTests(unittest.TestCase):
                     if s.start < end and s.end > start
                 )
                 self.assertEqual(highlight(source, start=start, end=end), expected)
+
+    def test_edit_between_unchanged_documents(self) -> None:
+        for case in load_cases():
+            with self.subTest(case=case.id), warnings.catch_warnings(record=True):
+                session = HighlightSession()
+                for body in ("flag: true", case.source, "flag: false"):
+                    source = "head: 0\n---\n" + body + "\n---\ntail: 1"
+                    self.assertEqual(session.highlight(source), highlight(source))
+                    self.assertEqual(
+                        session.highlight(source, start=2, end=len(source) - 2),
+                        highlight(source, start=2, end=len(source) - 2),
+                    )
 
     def test_next_document_after_each_syntax_error(self) -> None:
         for case in load_cases():

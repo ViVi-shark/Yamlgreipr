@@ -3,7 +3,7 @@
 **当面は後方互換性を保証しない。** 公開 API の引数、戻り値の型、例外の種類などを、
 既存のコードに影響する形で変更することがある。
 
-`yamlgreipr` は次の 13 の名前を公開する。`_` で始まるモジュールは内部実装である。
+`yamlgreipr` は次の 14 の名前を公開する。`_` で始まるモジュールは内部実装である。
 
 | 種類 | 名前 | 用途 |
 |---|---|---|
@@ -11,7 +11,7 @@
 | 複数文書 | `load_all`、`loads_all` | 0 件以上の文書を順に返す |
 | デコーダー | `YAMLDecoder` | `decode`、`decode_all` で設定を再利用する |
 | [例外](error-handling.md) | `YAMLError`、`YAMLDecodeError` | YAML 処理全般の例外と読み込み時の例外を捕捉する |
-| [シンタックスハイライト](#シンタックスハイライト) | `highlight`、`HighlightSpan` | 原文の構文範囲とタグを取得する |
+| [シンタックスハイライト](#シンタックスハイライト) | `highlight`、`HighlightSpan`、`HighlightSession` | 原文の構文範囲とタグを取得する |
 | 解析結果 | `analyze`、`Analysis` | 単一文書の値と構文範囲を同時に取得する |
 | エディター連携 | `highlight_json`、`convert_offsets` | 構文範囲を JSON に出力する、座標を変換する |
 
@@ -164,6 +164,9 @@ assert obj["first"] is obj["second"]
 
 `highlight` と `highlight_json` は、複数文書を含む原文の構文範囲をタプルまたは JSON で返す。
 構文エラーがあるときは認識できた部分を返し、後続行から解析の再開を試みる。
+`HighlightSession(*, schema="core", max_depth=256)` は直前の原文と範囲を保持する。
+`session.highlight(source, *, start=0, end=None)` に編集後の全文を渡すと、
+変更のない部分を再利用できる。`session.clear()` で保持した内容を破棄する。
 `analyze` は `loads` と同じ規則で単一文書を読み込み、Python の値とハイライト範囲を返す。
 読み込みに失敗すると `YAMLDecodeError` が発生する。
 いずれも入力は `str` で、`start` と `end` は原文のコードポイント単位で指定する。

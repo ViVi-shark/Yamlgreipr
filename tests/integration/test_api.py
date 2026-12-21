@@ -21,6 +21,7 @@ class DecoderTests(unittest.TestCase):
                 "loads_all",
                 "highlight",
                 "HighlightSpan",
+                "HighlightSession",
                 "analyze",
                 "Analysis",
                 "highlight_json",
